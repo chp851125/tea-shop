@@ -14,6 +14,7 @@ import {
   ingredientLock,
   maxIngredients,
   sanitize,
+  toRecipe,
   setMethod,
   setPortion,
   toggleIngredient,
@@ -21,6 +22,8 @@ import {
   type Temperature,
 } from '../game/mixing'
 import { drinkStats, hasAlcohol } from '../game/scoring'
+import { discoverClassic, tasteDrink, type RecipeBook, type TastingOutcome } from '../game/tasting'
+import TastingPanel from './TastingPanel'
 import './MixingPage.css'
 
 const CATEGORY_LABEL: Record<IngredientCategory, string> = {
@@ -86,13 +89,28 @@ interface Focus {
   note?: string
 }
 
-export default function MixingPage() {
+interface MixingPageProps {
+  book: RecipeBook
+  onBookChange: (book: RecipeBook) => void
+}
+
+export default function MixingPage({ book, onBookChange }: MixingPageProps) {
   // 除錯開關：店鋪等級與月份（之後由遊戲狀態取代）
   const [level, setLevel] = useState(1)
   const [month, setMonth] = useState(() => new Date().getMonth() + 1)
   const [mix, setMix] = useState<MixState>(DEFAULT_MIX)
   const [category, setCategory] = useState<IngredientCategory | 'all'>('all')
   const [focus, setFocus] = useState<Focus | undefined>()
+  const [outcome, setOutcome] = useState<TastingOutcome | undefined>()
+  const [newlyFound, setNewlyFound] = useState(false)
+
+  const taste = () => {
+    const out = tasteDrink(toRecipe(mix), Math.random)
+    const found = discoverClassic(book, out.classic)
+    if (found.isNew) onBookChange(found.book)
+    setOutcome(out)
+    setNewlyFound(found.isNew)
+  }
 
   const update = (next: MixState) => setMix(next)
   const changeLevel = (lv: number) => {
@@ -333,6 +351,8 @@ export default function MixingPage() {
               )
             })}
           </div>
+
+          <TastingPanel outcome={outcome} newlyFound={newlyFound} onTaste={taste} />
 
           <div className="detail">
             {focus ? (
