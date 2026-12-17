@@ -13,6 +13,7 @@ import { rollWeather } from './weather'
 import { newTrend, type TrendState } from './trends'
 import type { Signature } from './signature'
 import type { Rng } from './scoring'
+import type { HiredStaff } from './interview'
 
 // 一局遊戲的狀態（可序列化）、開局、結束判定。與 React 無關。
 
@@ -49,6 +50,8 @@ export interface GameData {
   trend: TrendState
   /** 招牌飲料；沒指定為 null */
   signature: Signature | null
+  /** 已錄取的員工 */
+  staff: HiredStaff[]
 }
 
 export function cleanShopName(name: string): string {
@@ -90,6 +93,7 @@ export function newGame(config: RunConfig, rng: Rng): GameData {
     plan: newPlan(),
     trend: newTrend(),
     signature: null,
+    staff: [],
   }
 }
 

@@ -9,6 +9,8 @@ import type { Plan } from './marketing'
 import type { GameData } from './run'
 import { newTrend } from './trends'
 import { TREND_CATEGORY_LEVEL } from '../data/trends'
+import { MAX_STAFF } from '../data/recruit'
+import { employeeById } from './interview'
 
 // 存檔：5 個存檔格放在同一個 localStorage key（SAVE_KEY）。
 // 只有玩家按「儲存」才會寫入；讀到壞資料一律當作「損毀」處理，不丟例外。
@@ -117,6 +119,17 @@ function validSignature(s: unknown, drinks: readonly { id: string }[]): boolean 
   return isObj(s) && isStr(s.drinkId) && drinks.some((d) => d.id === s.drinkId) && isNum(s.cups) && s.cups >= 0
 }
 
+function validStaff(list: unknown): boolean {
+  if (!Array.isArray(list) || list.length > MAX_STAFF) return false
+  const ids = new Set<string>()
+  for (const h of list) {
+    if (!isObj(h) || !isStr(h.id) || !employeeById(h.id) || ids.has(h.id)) return false
+    if (!isInt(h.wage, 1, 1e6) || !isInt(h.hiredDay, 0, 1e6)) return false
+    ids.add(h.id)
+  }
+  return true
+}
+
 /** 驗證一個存檔格的內容；通過回傳 SaveData，否則 undefined（不丟例外）。 */
 export function parseSave(raw: unknown): SaveData | undefined {
   if (!isObj(raw) || raw.version !== SAVE_VERSION || !isNum(raw.savedAt)) return undefined
@@ -146,8 +159,11 @@ export function parseSave(raw: unknown): SaveData | undefined {
   // 流行風潮、招牌也是後來加的欄位：舊存檔沒有就用開局值
   const trend = raw.trend === undefined ? newTrend() : raw.trend
   const signature = raw.signature === undefined ? null : raw.signature
+  // 員工名冊也是後來加的欄位：舊存檔沒有就是空的
+  const staff = raw.staff === undefined ? [] : raw.staff
+  if (!validStaff(staff)) return undefined
   if (!validTrend(trend) || !validSignature(signature, raw.drinks as { id: string }[])) return undefined
-  return { ...raw, fame, reputation, cleanliness, plan, trend, signature } as unknown as SaveData
+  return { ...raw, fame, reputation, cleanliness, plan, trend, signature, staff } as unknown as SaveData
 }
 
 // ---------- 讀寫 ----------
