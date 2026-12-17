@@ -31,6 +31,8 @@ import { POSTS, type PostId } from './data/staff'
 import UpgradeDialog from './components/UpgradeDialog'
 import type { RecipeBook } from './game/tasting'
 import { advanceTrend, trendMessage, trendPhase, type TrendState } from './game/trends'
+import { applyEventMods, applyStaffEvent, eventMods, eventPreview, openingNotice, recordLine, resolveToday, rollEvent, type EventState } from './game/events'
+import type { Weather } from './data/weather'
 import { addSignatureCups, effectiveSignatureBonus, setSignature, type Signature } from './game/signature'
 import { applySeason } from './game/season'
 import { TREND_NAMES } from './data/trends'
@@ -78,6 +80,7 @@ interface Parts {
   cleanliness: number
   plan: Plan
   trend: TrendState
+  events: EventState
   signature: Signature | null
   staff: HiredStaff[]
 }
@@ -101,6 +104,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const [cleanliness, setCleanliness] = useState(initial.cleanliness)
   const [plan, setPlan] = useState<Plan>(initial.plan)
   const [trend, setTrend] = useState<TrendState>(initial.trend)
+  const [events, setEvents] = useState<EventState>(initial.events)
   const [signature, setSig] = useState<Signature | null>(initial.signature)
   const [staff, setStaff] = useState<HiredStaff[]>(initial.staff)
   // 季節與風潮的通知（不存檔，可關閉）
@@ -123,7 +127,12 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const dutyToday = useRef<{ duty: Duty; fatigueRate: number } | null>(null)
   const crewNames = useMemo(() => Object.fromEntries(POSTS.map((p) => [p, duty.posts[p].map(nameOf)])) as Record<PostId, string[]>, [duty])
   const warnings = useMemo(() => staffWarnings(staff, duty), [staff, duty])
-  const modifiers = useMemo(() => mergeMods(operatingMods(shop, crew), effects), [shop, crew, effects])
+  // 隨機事件：今天的事件結果（依今天選的維護與清潔度）、套到營業的加成、開店前的徵兆
+  const day = history.length
+  const resolved = useMemo(() => resolveToday(events.today, { day, level, cleanliness, maintenance: plan.maintenance }), [events, day, level, cleanliness, plan.maintenance])
+  const modifiers = useMemo(() => applyEventMods(mergeMods(operatingMods(shop, crew), effects), eventMods(resolved)), [shop, crew, effects, resolved])
+  const preview = useMemo(() => (phase === 'before' ? eventPreview(resolved, plan.maintenance) : null), [phase, resolved, plan.maintenance])
+  const eventLineToday = useRef<string | undefined>(undefined)
   const nextId = useRef(initial.nextDrinkId)
 
   // 結束判定與結束畫面
@@ -132,7 +141,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const left = daysLeft(config, history)
 
   // 存檔：只有按「儲存」才寫入。未存檔 = 目前任何一部分狀態與上次存檔／讀檔時不是同一份。
-  const parts: Parts = { book, drinks, level, fame, reputation, month, history, wallet, shop, world, cleanliness, plan, trend, signature, staff }
+  const parts: Parts = { book, drinks, level, fame, reputation, month, history, wallet, shop, world, cleanliness, plan, trend, events, signature, staff }
   const savedParts = useRef<Parts>(parts)
   const [, bump] = useState(0)
   const dirty = (Object.keys(parts) as (keyof Parts)[]).some((k) => parts[k] !== savedParts.current[k])
@@ -161,6 +170,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
       cleanliness,
       plan,
       trend,
+      events,
       signature,
       staff,
     }
@@ -198,12 +208,12 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
     ])
   }
 
-  const day = history.length
   const phaseOfTrend = trendPhase(trend, day)
 
   // 打烊：把當天訂單的評分寫進現有飲料（營業中若改過名稱、價目、刪除，以現況為準）
   const applyDayOrders = (orders: readonly Order[], record: Omit<DayRecord, 'dayIndex' | 'monthIndex'>) => {
-    const newHistory = appendRecord(history, record)
+    const newHistory = appendRecord(history, eventLineToday.current ? { ...record, events: [eventLineToday.current] } : record)
+    eventLineToday.current = undefined
     setHistory(newHistory)
     // 行銷與維護費開店時已先扣，這裡只入帳其餘的淨利
     setWallet((w) => settleWallet(w, record.net + (record.promo ?? 0)))
@@ -238,6 +248,35 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
     setDrinks((list) =>
       list.map((d) => orders.filter((o) => o.drinkId === d.id).reduce((acc, o) => recordRating(acc, o.overall), d)),
     )
+  }
+
+  // 換日：抽今天的事件（員工事件當場生效；颱風會改天氣）。回傳最後的天氣
+  const onNewDay = (nextMonth: number, rolled: Weather): Weather => {
+    const r = rollEvent(events, { day: history.length, month: nextMonth, weather: rolled, level, reputation, hired: hiredCount(staff), districtId: 'residential' }, Math.random)
+    let next = r.state
+    const kind = r.fresh?.effect.staff
+    if (kind) {
+      const res = applyStaffEvent(staff, kind, Math.random)
+      if (res.text) {
+        setStaff(res.staff)
+        pushNotices([res.text])
+      } else next = { ...next, today: null }
+    }
+    setEvents(next)
+    return r.weather
+  }
+
+  // 開店：事件的一次性結果（現金、口碑、知名度、清潔度）與通知
+  const applyEventOnOpen = () => {
+    if (!resolved) return
+    const o = resolved.once
+    if (o.cash !== 0) setWallet((w) => ({ ...w, cash: w.cash + o.cash }))
+    if (o.rep !== 0) setReputation((v) => Math.min(100, Math.max(0, v + o.rep)))
+    if (o.fame !== 0) setFame((v) => Math.max(0, v + o.fame))
+    if (o.clean !== 0) setCleanliness((v) => Math.min(100, Math.max(0, v + o.clean)))
+    const msg = openingNotice(resolved, plan.maintenance)
+    if (msg) pushNotices([msg])
+    eventLineToday.current = recordLine(resolved)
   }
 
   return (
@@ -329,9 +368,12 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
             dutyToday.current = { duty, fatigueRate: buffs.fatigueRate }
             setShop(consumeBuffs)
             if (promoCost > 0) setWallet((w) => pay(w, promoCost) ?? w)
+            applyEventOnOpen()
           }}
           world={world}
           onWorld={patchWorld}
+          onNewDay={onNewDay}
+          event={preview}
           onPhase={setPhase}
           ended={reason !== undefined}
           onShowEnd={() => setShowEnd(true)}
@@ -381,7 +423,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
           }}
         />
       )}
-      {page === 'marketing' && <MarketingPage plan={plan} onChange={setPlan} cleanliness={cleanliness} wallet={wallet} locked={phase !== 'before'} />}
+      {page === 'marketing' && <MarketingPage event={preview} plan={plan} onChange={setPlan} cleanliness={cleanliness} wallet={wallet} locked={phase !== 'before'} />}
       {/* 招聘頁保持掛載，切頁不會遺失面試進度 */}
       <div hidden={page !== 'interview'}>
         <InterviewPage staff={staff} day={day} onChange={setStaff} />

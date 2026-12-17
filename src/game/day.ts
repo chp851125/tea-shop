@@ -80,6 +80,8 @@ export interface DayConfig {
   tempShift?: number
   /** 事件造成的人流倍率 */
   trafficMult?: number
+  /** 事件造成的原料成本倍率（原料漲價）；只影響當天每杯成本，不影響建議售價 */
+  costMult?: number
   /** 招攬的魅力加成（員工魅力，日後接上） */
   charm?: number
   /** 道具：招攬成功率加成、路人自己排隊機率加成 */
@@ -313,7 +315,8 @@ export function startDay(config: DayConfig, rng: Rng): DayState {
   const district = DISTRICTS[config.districtId]
   const weightSum = hourWeightSum(district)
   // 打折類行銷只改當天的售價（價目表與結算寫回的飲料不變）
-  const menu = buildMenu(scalePrices(config.drinks, config.priceMult ?? 1), config.level, config.month)
+  const costMult = config.costMult ?? 1
+  const menu = buildMenu(scalePrices(config.drinks, config.priceMult ?? 1), config.level, config.month).map((m) => (costMult === 1 ? m : { ...m, cost: m.cost * costMult }))
   // 流行風潮：菜單有爆紅類別的飲料才有人潮加成
   const trendOn = config.trend !== undefined && menu.some((m) => m.category === config.trend)
   const state: DayState = {

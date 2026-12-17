@@ -35,6 +35,8 @@ export interface DayRecord {
   rent: number
   /** 行銷與維護費（開店時已扣現金；舊存檔沒有這欄 = 0），淨利已扣除 */
   promo?: number
+  /** 當天發生的隨機事件（一行一件；舊存檔沒有） */
+  events?: string[]
   net: number
   /** 毛利率 0–1；沒營收為 0 */
   margin: number

@@ -11,6 +11,7 @@ import { newShop, type ShopState } from './shop'
 import { newPlan, START_CLEANLINESS, type Plan } from './marketing'
 import { rollWeather } from './weather'
 import { newTrend, type TrendState } from './trends'
+import { newEvents, type EventState } from './events'
 import type { Signature } from './signature'
 import type { Rng } from './scoring'
 import { starterStaff, type HiredStaff } from './interview'
@@ -48,6 +49,8 @@ export interface GameData {
   plan: Plan
   /** 流行風潮（預告與進行中） */
   trend: TrendState
+  /** 隨機事件（今天進行中的事件與冷卻） */
+  events: EventState
   /** 招牌飲料；沒指定為 null */
   signature: Signature | null
   /** 在職員工：開局的 3 位基本員工，加上錄取的人 */
@@ -92,6 +95,7 @@ export function newGame(config: RunConfig, rng: Rng): GameData {
     cleanliness: START_CLEANLINESS,
     plan: newPlan(),
     trend: newTrend(),
+    events: newEvents(),
     signature: null,
     staff: starterStaff(),
   }

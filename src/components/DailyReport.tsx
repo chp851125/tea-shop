@@ -70,6 +70,13 @@ export default function DailyReport({ record: r, progress, level, leftAtClose, w
           </div>
         )
       )}
+      {r.events && r.events.length > 0 && (
+        <div className="dr-events">
+          {r.events.map((e) => (
+            <div key={e}>{e}</div>
+          ))}
+        </div>
+      )}
       <div className="dr-lost">
         流失：等太久 {r.abandoned} 位、看完沒買 {r.noBuy} 位、打烊時還在排 {leftAtClose} 位
       </div>
