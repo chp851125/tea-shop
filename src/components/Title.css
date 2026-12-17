@@ -1,0 +1,28 @@
+.title-page { max-width: 1000px; margin: 0 auto; padding: 24px 16px; font-family: system-ui, 'Noto Sans TC', sans-serif; }
+.title-page h1 { text-align: center; }
+.title-grid { display: grid; grid-template-columns: 1fr 1.4fr; gap: 16px; align-items: start; }
+@media (max-width: 800px) { .title-grid { grid-template-columns: 1fr; } }
+.title-grid h2 { margin-top: 0; font-size: 18px; }
+.title-warn { background: #fff1d6; border: 1px solid #e0b25a; border-radius: 6px; padding: 8px 10px; margin: 8px 0; font-size: 14px; }
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; font-size: 14px; }
+.field input[type='text'], .field input:not([type]), .field select { padding: 6px 8px; font-size: 15px; }
+.terms { display: flex; gap: 8px; flex-wrap: wrap; }
+.terms label { display: flex; align-items: center; gap: 4px; border: 1px solid #cfc5b8; border-radius: 6px; padding: 4px 10px; cursor: pointer; background: #fff; }
+.terms label.on { border-color: #d98c3f; background: #fdeed9; }
+.slot-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.slot { display: flex; align-items: center; gap: 8px; border: 1px solid #d9d0c3; border-radius: 8px; padding: 8px 10px; background: #fff; }
+.slot.broken { border-color: #d77; background: #fff3f3; }
+.slot-no { font-weight: bold; width: 20px; text-align: center; }
+.slot-info { flex: 1; display: flex; flex-direction: column; font-size: 14px; }
+.slot-info small { color: #888; }
+.slot-actions { display: flex; gap: 6px; }
+.dialog.save-dialog { width: min(640px, 92vw); }
+.slot-actions button { padding: 4px 12px; border: 1px solid #cfc5b8; background: #fff; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.title-page .st-primary { margin-top: 4px; cursor: pointer; border: 1px solid; border-radius: 6px; }
+.end-screen { text-align: center; }
+.end-stats { display: inline-block; text-align: left; margin: 12px 0; line-height: 1.8; }
+.app-bar { display: flex; gap: 12px; align-items: center; padding: 6px 16px; max-width: 1200px; margin: 0 auto; font-family: system-ui, 'Noto Sans TC', sans-serif; font-size: 14px; }
+.app-bar .shop-name { font-weight: bold; font-size: 16px; }
+.app-bar .spacer { flex: 1; }
+.app-bar .unsaved { color: #b25a00; }
+.app-bar .saved-ok { color: #3a7d3a; }

@@ -1,49 +1,140 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import MixingPage from './components/MixingPage'
 import PriceListPage from './components/PriceListPage'
 import RecipeBookPage from './components/RecipeBookPage'
 import BackpackPage from './components/BackpackPage'
 import ShopPage from './components/ShopPage'
 import StatsPage from './components/StatsPage'
-import StreetPage from './components/StreetPage'
-import { START_CASH, START_FAME, START_REPUTATION } from './data/business'
+import ConfirmDialog from './components/ConfirmDialog'
+import EndScreen from './components/EndScreen'
+import ErrorBoundary from './components/ErrorBoundary'
+import SavePanel from './components/SavePanel'
+import StreetPage, { type Phase, type World } from './components/StreetPage'
+import TitleScreen from './components/TitleScreen'
+import { START_FAME, START_REPUTATION } from './data/business'
 import type { Order } from './game/day'
-import { newWallet, settleWallet, type Wallet } from './game/finance'
+import { settleWallet, type Wallet } from './game/finance'
 import { createDrink, recordRating, removeDrink, renameDrink, setListed, setPrice, type Drink } from './game/drinks'
 import type { MixState } from './game/mixing'
 import { appendRecord, currentMonthRevenue, levelProgress, type DayRecord } from './game/report'
-import { consumeBuffs, dayModifiers, newShop, rollStock, unlockedSet, type ShopState } from './game/shop'
+import { daysLeft, endReason, type GameData } from './game/run'
+import { toSave } from './game/save'
+import { consumeBuffs, dayModifiers, rollStock, unlockedSet, type ShopState } from './game/shop'
 import type { RecipeBook } from './game/tasting'
 import './App.css'
+import './components/Title.css'
 
 type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats' | 'shop' | 'backpack'
 
-/** 破產後「重新開始」＝整個遊戲狀態換新（以 key 重新掛載）。 */
+type Screen = { kind: 'title' } | { kind: 'game'; data: GameData; id: number }
+
 export default function App() {
-  const [run, setRun] = useState(0)
-  return <Game key={run} onRestart={() => setRun((n) => n + 1)} />
+  const [screen, setScreen] = useState<Screen>({ kind: 'title' })
+  const [notice, setNotice] = useState('')
+  const nextId = useRef(1)
+  const start = (data: GameData) => {
+    setNotice('')
+    setScreen({ kind: 'game', data, id: nextId.current++ })
+  }
+  if (screen.kind === 'title') return <TitleScreen onStart={start} notice={notice} />
+  return (
+    <ErrorBoundary
+      key={screen.id}
+      onFail={(m) => {
+        setNotice(m)
+        setScreen({ kind: 'title' })
+      }}
+    >
+      <Game initial={screen.data} onExit={() => setScreen({ kind: 'title' })} />
+    </ErrorBoundary>
+  )
 }
 
-function Game({ onRestart }: { onRestart: () => void }) {
+/** 存檔用的「各部分狀態」；存檔／讀取後比對參考是否相同，判斷有沒有未存檔進度。 */
+interface Parts {
+  book: RecipeBook
+  drinks: Drink[]
+  level: number
+  month: number
+  history: DayRecord[]
+  wallet: Wallet
+  shop: ShopState
+  world: World
+}
+
+function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
+  const config = initial.config
   const [page, setPage] = useState<Page>('mixing')
-  // 配方冊、飲料清單暫存在記憶體；存檔功能做好後再寫入存檔
-  const [book, setBook] = useState<RecipeBook>(new Set())
-  const [drinks, setDrinks] = useState<Drink[]>([])
-  // 除錯開關：店鋪等級與月份（之後由遊戲狀態取代）
-  const [level, setLevel] = useState(1)
-  const [month, setMonth] = useState(() => new Date().getMonth() + 1)
-  // 日結算紀錄（統計頁用）；存檔功能做好後再寫入存檔
-  const [history, setHistory] = useState<DayRecord[]>([])
+  // 配方冊、飲料清單
+  const [book, setBook] = useState<RecipeBook>(() => new Set(initial.book))
+  const [drinks, setDrinks] = useState<Drink[]>(initial.drinks)
+  // 除錯開關：店鋪等級與月份（升級系統做好後由遊戲狀態取代）
+  const [level, setLevel] = useState(initial.level)
+  const [month, setMonth] = useState(initial.month)
+  // 日結算紀錄（統計頁用）
+  const [history, setHistory] = useState<DayRecord[]>(initial.history)
   // 知名度、口碑目前是固定值，行銷與口碑系統做好後改由遊戲狀態提供
   const [fame] = useState(START_FAME)
   const [reputation] = useState(START_REPUTATION)
   const progress = levelProgress(level, { monthRevenue: currentMonthRevenue(history), fame, reputation, cleanliness: null })
-  // 現金、欠款天數、破產；商店狀態（買過的素材、道具、設備、市調、今日上架）。存檔功能做好後再寫入存檔
-  const [wallet, setWallet] = useState<Wallet>(() => newWallet(START_CASH))
-  const [shop, setShop] = useState<ShopState>(() => newShop(1, Math.random))
+  // 現金、欠款天數、破產；商店狀態
+  const [wallet, setWallet] = useState<Wallet>(initial.wallet)
+  const [shop, setShop] = useState<ShopState>(initial.shop)
+  // 日期、天氣、熟客（營業頁推進，存檔要用）
+  const [world, setWorld] = useState<World>({ date: initial.date, weather: initial.weather, regulars: initial.regulars, nextRegularId: initial.nextRegularId })
+  const patchWorld = useCallback((patch: Partial<World>) => setWorld((w) => ({ ...w, ...patch })), [])
+  const [phase, setPhase] = useState<Phase>('before')
   const unlocked = useMemo(() => unlockedSet(shop), [shop])
   const modifiers = useMemo(() => dayModifiers(shop), [shop])
-  const nextId = useRef(1)
+  const nextId = useRef(initial.nextDrinkId)
+
+  // 結束判定與結束畫面
+  const reason = endReason({ config, level, history, wallet })
+  const [showEnd, setShowEnd] = useState(reason !== undefined)
+  const left = daysLeft(config, history)
+
+  // 存檔：只有按「儲存」才寫入。未存檔 = 目前任何一部分狀態與上次存檔／讀檔時不是同一份。
+  const parts: Parts = { book, drinks, level, month, history, wallet, shop, world }
+  const savedParts = useRef<Parts>(parts)
+  const [, bump] = useState(0)
+  const dirty = (Object.keys(parts) as (keyof Parts)[]).some((k) => parts[k] !== savedParts.current[k])
+  const [savePanel, setSavePanel] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const [savedMsg, setSavedMsg] = useState('')
+  const canSave = phase === 'before' && reason === undefined
+
+  const buildSave = () => {
+    const game: GameData = {
+      config,
+      level,
+      month,
+      date: world.date,
+      weather: world.weather,
+      regulars: world.regulars,
+      nextRegularId: world.nextRegularId,
+      book: [...book],
+      drinks,
+      nextDrinkId: nextId.current,
+      history,
+      wallet,
+      shop,
+    }
+    return toSave(game, Date.now())
+  }
+
+  useEffect(() => {
+    if (!dirty) return
+    const h = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', h)
+    return () => window.removeEventListener('beforeunload', h)
+  }, [dirty])
+
+  if (reason && showEnd) {
+    return <EndScreen reason={reason} config={config} level={level} cash={wallet.cash} history={history} onTitle={onExit} />
+  }
 
   const saveDrink = (name: string, price: number, mix: MixState) => {
     const mixCopy: MixState = { ...mix, ingredients: mix.ingredients.map((i) => ({ ...i })) }
@@ -63,6 +154,17 @@ function Game({ onRestart }: { onRestart: () => void }) {
 
   return (
     <>
+      <div className="app-bar">
+        <span className="shop-name">🍵 {config.shopName}</span>
+        <span className="dim">{left === null ? '無限經營' : `期限剩 ${left} 天`}</span>
+        <span className="spacer" />
+        {savedMsg && !dirty && <span className="saved-ok">{savedMsg}</span>}
+        {dirty && <span className="unsaved">有未存檔進度</span>}
+        <button disabled={!canSave} title={canSave ? '' : '營業中不能存檔，打烊進入隔天後再存'} onClick={() => setSavePanel(true)}>
+          💾 儲存
+        </button>
+        <button onClick={() => (dirty ? setLeaving(true) : onExit())}>回標題</button>
+      </div>
       <nav className="nav">
         <button className={page === 'street' ? 'on' : ''} onClick={() => setPage('street')}>
           營業
@@ -101,7 +203,11 @@ function Game({ onRestart }: { onRestart: () => void }) {
           wallet={wallet}
           modifiers={modifiers}
           onShopOpen={() => setShop(consumeBuffs)}
-          onRestart={onRestart}
+          world={world}
+          onWorld={patchWorld}
+          onPhase={setPhase}
+          ended={reason !== undefined}
+          onShowEnd={() => setShowEnd(true)}
           onDayFinished={applyDayOrders}
         />
       </div>
@@ -145,6 +251,27 @@ function Game({ onRestart }: { onRestart: () => void }) {
       {page === 'backpack' && <BackpackPage shop={shop} onChange={setShop} />}
       {page === 'book' && <RecipeBookPage book={book} />}
       {page === 'stats' && <StatsPage history={history} level={level} progress={progress} />}
+      {savePanel && (
+        <SavePanel
+          build={buildSave}
+          onClose={() => setSavePanel(false)}
+          onSaved={(i) => {
+            savedParts.current = parts
+            setSavedMsg(`已儲存到存檔 ${i + 1}`)
+            setSavePanel(false)
+            bump((n) => n + 1)
+          }}
+        />
+      )}
+      {leaving && (
+        <ConfirmDialog
+          title="有未存檔進度"
+          message="回到標題後，沒有儲存的進度會消失。確定要離開嗎？"
+          confirmText="不儲存，離開"
+          onCancel={() => setLeaving(false)}
+          onConfirm={onExit}
+        />
+      )}
     </>
   )
 }
