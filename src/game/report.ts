@@ -2,6 +2,7 @@ import { LEVEL_REQUIREMENTS, MAX_LEVEL, TREND_DAYS } from '../data/levels'
 import type { Weather } from '../data/weather'
 import type { DayState } from './day'
 import { netProfit, type DailyFees } from './finance'
+import { COMPLAINT_SCORE } from '../data/honors'
 
 // 日結算與統計：皆為與 React 無關的純函式與可序列化資料。
 
@@ -38,6 +39,15 @@ export interface DayRecord {
   /** 當天發生的隨機事件（一行一件；舊存檔沒有） */
   events?: string[]
   net: number
+  /** 客訴數：總評低於 COMPLAINT_SCORE 的杯子，加上當天的客訴類事件（舊存檔沒有這欄） */
+  complaints?: number
+  /** 當天的清潔度（衛生評鑑用；舊存檔沒有這欄） */
+  clean?: number
+  /** 冰飲、熱飲各賣幾杯、總評加總（夏季冰飲賽、冬季熱飲賽用；舊存檔沒有這幾欄） */
+  iceCups?: number
+  iceScore?: number
+  hotCups?: number
+  hotScore?: number
   /** 毛利率 0–1；沒營收為 0 */
   margin: number
   /** 平均評價（0–10）；沒賣出為 0 */
@@ -55,7 +65,21 @@ export function buildDayRecord(s: DayState, meta: DayMeta, fees: DailyFees = { s
   let revenue = 0
   let cost = 0
   let scoreSum = 0
+  let complaints = 0
+  let iceCups = 0
+  let iceScore = 0
+  let hotCups = 0
+  let hotScore = 0
+  const temperature = new Map(s.menu.map((m) => [m.drink.id, m.temperature]))
   for (const o of s.orders) {
+    if (o.overall < COMPLAINT_SCORE) complaints++
+    if (temperature.get(o.drinkId) === 'hot') {
+      hotCups++
+      hotScore += o.overall
+    } else {
+      iceCups++
+      iceScore += o.overall
+    }
     revenue += o.price
     cost += o.cost
     scoreSum += o.overall
@@ -78,6 +102,11 @@ export function buildDayRecord(s: DayState, meta: DayMeta, fees: DailyFees = { s
     rent: fees.rent,
     promo: fees.promo ?? 0,
     net: netProfit(revenue, cost, fees),
+    complaints,
+    iceCups,
+    iceScore,
+    hotCups,
+    hotScore,
     margin: revenue > 0 ? (revenue - cost) / revenue : 0,
     averageScore: cups > 0 ? scoreSum / cups : 0,
     abandoned: st.abandoned,

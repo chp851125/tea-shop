@@ -15,6 +15,7 @@ import { newEvents, type EventState } from './events'
 import type { Signature } from './signature'
 import type { Rng } from './scoring'
 import { starterStaff, type HiredStaff } from './interview'
+import { newHonors, type HonorState } from './honors'
 
 // 一局遊戲的狀態（可序列化）、開局、結束判定。與 React 無關。
 
@@ -55,6 +56,8 @@ export interface GameData {
   signature: Signature | null
   /** 在職員工：開局的 3 位基本員工，加上錄取的人 */
   staff: HiredStaff[]
+  /** 成就、月排行、比賽與年度獎的紀錄 */
+  honors: HonorState
 }
 
 export function cleanShopName(name: string): string {
@@ -98,6 +101,7 @@ export function newGame(config: RunConfig, rng: Rng): GameData {
     events: newEvents(),
     signature: null,
     staff: starterStaff(),
+    honors: newHonors(),
   }
 }
 
