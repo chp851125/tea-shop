@@ -20,6 +20,7 @@ import {
   type SugarLevel,
 } from '../data/scoring'
 import type { FlavorStats } from '../data/types'
+import { matchClassic } from './recipes'
 
 export type Rng = () => number
 
@@ -74,7 +75,7 @@ export function hasAlcohol(recipe: Recipe): boolean {
 // ---------- 搭配 ----------
 
 /** 每個品項的比對鍵：自己的 id + 分類標籤（茶底中的茶類為 tea）。 */
-function keysOf(recipe: Recipe): string[][] {
+export function keysOf(recipe: Recipe): string[][] {
   const items: string[][] = [[recipe.baseTeaId]]
   if (TEA_BASE_IDS.includes(recipe.baseTeaId)) items[0].push('tea')
   for (const ri of recipe.ingredients) {
@@ -85,7 +86,7 @@ function keysOf(recipe: Recipe): string[][] {
   return items
 }
 
-function matches(rule: PairRule, x: readonly string[], y: readonly string[]): boolean {
+export function matches(rule: PairRule, x: readonly string[], y: readonly string[]): boolean {
   const side = (s: readonly string[], keys: readonly string[]) => keys.some((k) => s.includes(k))
   return (side(rule.a, x) && side(rule.b, y)) || (side(rule.a, y) && side(rule.b, x))
 }
@@ -160,6 +161,8 @@ export function tasteResult(stats: FlavorStats, pairing: number, prefs: TastePre
 }
 
 export function scoreRecipe(recipe: Recipe, prefs: TastePrefs): TasteResult {
+  // 經典配方：口味與搭配固定 10
+  if (matchClassic(recipe)) return { taste: 10, pairing: 10, score: 10 }
   return tasteResult(drinkStats(recipe), pairingScore(recipe), prefs)
 }
 
