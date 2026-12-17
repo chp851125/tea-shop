@@ -1,5 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { PASSERBY_LINGER_SEC, START_CASH } from '../data/business'
+import { PASSERBY_LINGER_SEC } from '../data/business'
+import { GRACE_DAYS } from '../data/economy'
+import { dailyFees, graceLeft, type Wallet } from '../game/finance'
 import { CUSTOMER_SEGMENTS } from '../data/customers'
 import { WEATHER_NAMES, type Weather } from '../data/weather'
 import { nextDate, weekdayName } from '../game/calendar'
@@ -58,16 +60,19 @@ interface Props {
   /** 日結算歷史（最後一筆為剛打烊的那天）與升級進度，打烊後顯示日結算用 */
   history: readonly DayRecord[]
   progress: LevelProgress
+  /** 現金與欠款狀態（由 App 持有；打烊後 App 會入帳當日淨利） */
+  wallet: Wallet
+  /** 破產後按「重新開始」 */
+  onRestart: () => void
   /** 打烊時回報當天所有訂單與結算紀錄，讓外層寫進飲料評價與歷史 */
   onDayFinished: (orders: readonly Order[], record: Omit<DayRecord, 'dayIndex' | 'monthIndex'>) => void
 }
 
-export default function StreetPage({ active, level, month, onMonthChange, drinks, fame, reputation, history, progress, onDayFinished }: Props) {
+export default function StreetPage({ active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, onRestart, onDayFinished }: Props) {
   const [phase, setPhase] = useState<Phase>('before')
   const [userSpeed, setUserSpeed] = useState<Speed>('normal')
   const [date, setDate] = useState({ day: 1, weekday: 1 })
   const [weather, setWeather] = useState<Weather>(() => rollWeather(month, Math.random))
-  const [cashBase, setCashBase] = useState(START_CASH)
   const [regulars, setRegulars] = useState<Regular[]>([])
   const [nextRegularId, setNextRegularId] = useState(1)
   const [selected, setSelected] = useState<number | null>(null)
@@ -78,8 +83,8 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
   const reactionsRef = useRef<Reaction[]>([])
   const leaveSeenRef = useRef(0)
   const keyRef = useRef(1)
-  const live = useRef({ active, phase, userSpeed, regulars, nextRegularId, cashBase, date, weather, onDayFinished })
-  live.current = { active, phase, userSpeed, regulars, nextRegularId, cashBase, date, weather, onDayFinished }
+  const live = useRef({ active, phase, userSpeed, regulars, nextRegularId, date, weather, onDayFinished })
+  live.current = { active, phase, userSpeed, regulars, nextRegularId, date, weather, onDayFinished }
 
   const addReaction = (x: number, y: number, emoji: string) => {
     reactionsRef.current.push({ key: keyRef.current++, x, y, emoji, born: performance.now() })
@@ -90,9 +95,8 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
     const res = finishDay(s, Math.random)
     setRegulars(res.regulars)
     setNextRegularId(res.nextRegularId)
-    setCashBase(live.current.cashBase + res.summary.profit)
     const L = live.current
-    L.onDayFinished(s.orders, buildDayRecord(s, { month: s.config.month, day: L.date.day, weekday: L.date.weekday, weather: L.weather }))
+    L.onDayFinished(s.orders, buildDayRecord(s, { month: s.config.month, day: L.date.day, weekday: L.date.weekday, weather: L.weather }, dailyFees('residential')))
     setPhase('closed')
   }
 
@@ -176,7 +180,9 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
   const hour = s ? hourOf(Math.min(s.now, s.endSec - 1)) : 10
   const night = phase === 'open' && isNight(month, hour)
   const profitSoFar = s ? s.orders.reduce((a, o) => a + o.price - o.cost, 0) : 0
-  const cash = cashBase + (phase === 'open' ? profitSoFar : 0)
+  const cash = wallet.cash + (phase === 'open' ? profitSoFar : 0)
+  const fees = dailyFees('residential')
+  const left = graceLeft(wallet)
   const orderOf = (customerId: number) => s?.orders.find((o) => o.customerId === customerId)
   const sel = selected !== null ? { order: orderOf(selected), leave: s?.leaves.find((l) => l.customerId === selected) } : null
   const exits = s ? s.orders.filter((o) => nowF - (o.at + s.serviceSec) >= 0 && nowF - (o.at + s.serviceSec) < EXIT_SEC) : []
@@ -371,15 +377,28 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
           <p>
             <button className="st-primary" disabled={menu.length === 0} onClick={openShop}>開店</button>
           </p>
+          <div className="dim">
+            每日打烊結算：原料成本、薪水 ${fees.salary}、租金 ${fees.rent}（固定支出 ${fees.salary + fees.rent}）。
+            現金結算後為負，連續 {GRACE_DAYS} 天即破產。
+          </div>
+          {wallet.debtDays > 0 && (
+            <div className="st-warn">
+              ⚠ 現金為負（${Math.round(wallet.cash)}），已連續 {wallet.debtDays} 天；再 {left} 次結算仍為負就破產。
+            </div>
+          )}
         </div>
       )}
       {phase === 'closed' && s && (
         <div className="st-panel st-overlay">
           {history.length > 0 && (
-            <DailyReport record={history[history.length - 1]} progress={progress} level={level} leftAtClose={s.stats.leftAtClose} />
+            <DailyReport record={history[history.length - 1]} progress={progress} level={level} leftAtClose={s.stats.leftAtClose} wallet={wallet} />
           )}
           <p>
-            <button className="st-primary" onClick={nextDay}>進入隔天</button>
+            {wallet.bankrupt ? (
+              <button className="st-primary" onClick={onRestart}>重新開始</button>
+            ) : (
+              <button className="st-primary" onClick={nextDay}>進入隔天</button>
+            )}
           </p>
         </div>
       )}

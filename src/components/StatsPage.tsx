@@ -71,7 +71,7 @@ export default function StatsPage({ history, level, progress }: Props) {
   const pts = trend(history)
   const sales = drinkSales(history)
   const maxCups = Math.max(1, ...sales.map((s) => s.cups))
-  const total = history.reduce((a, r) => ({ cups: a.cups + r.cups, revenue: a.revenue + r.revenue, profit: a.profit + r.profit }), { cups: 0, revenue: 0, profit: 0 })
+  const total = history.reduce((a, r) => ({ cups: a.cups + r.cups, revenue: a.revenue + r.revenue, profit: a.profit + r.profit, net: a.net + r.net }), { cups: 0, revenue: 0, profit: 0, net: 0 })
   return (
     <div className="stats-page">
       <h1>統計</h1>
@@ -80,7 +80,7 @@ export default function StatsPage({ history, level, progress }: Props) {
       ) : (
         <>
           <div className="sp-total">
-            共營業 <b>{history.length}</b> 天｜累計賣出 <b>{total.cups}</b> 杯｜累計營收 <b>${total.revenue.toLocaleString('en-US')}</b>｜累計毛利 <b>${total.profit.toLocaleString('en-US')}</b>
+            共營業 <b>{history.length}</b> 天｜累計賣出 <b>{total.cups}</b> 杯｜累計營收 <b>${total.revenue.toLocaleString('en-US')}</b>｜累計毛利 <b>${total.profit.toLocaleString('en-US')}</b>｜累計淨利 <b>${total.net.toLocaleString('en-US')}</b>
           </div>
           <div className="sp-charts">
             <section>

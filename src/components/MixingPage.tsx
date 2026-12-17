@@ -100,11 +100,13 @@ interface MixingPageProps {
   onLevelChange: (level: number) => void
   onMonthChange: (month: number) => void
   drinks: readonly Drink[]
+  /** 商店買過的素材（goodsKey）；沒買過的不能用 */
+  unlocked: ReadonlySet<string>
   /** 儲存到飲料清單；名稱已通過檢查 */
   onSaveDrink: (name: string, price: number, mix: MixState) => void
 }
 
-export default function MixingPage({ book, onBookChange, level, month, onLevelChange, onMonthChange, drinks, onSaveDrink }: MixingPageProps) {
+export default function MixingPage({ book, onBookChange, level, month, onLevelChange, onMonthChange, drinks, unlocked, onSaveDrink }: MixingPageProps) {
   const [drinkName, setDrinkName] = useState('')
   const [priceText, setPriceText] = useState('')
   const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | undefined>()
@@ -125,11 +127,11 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
   const update = (next: MixState) => setMix(next)
   const changeLevel = (lv: number) => {
     onLevelChange(lv)
-    setMix((m) => sanitize(m, lv, month))
+    setMix((m) => sanitize(m, lv, month, unlocked))
   }
   const changeMonth = (mo: number) => {
     onMonthChange(mo)
-    setMix((m) => sanitize(m, level, mo))
+    setMix((m) => sanitize(m, level, mo, unlocked))
   }
 
   const stats = drinkStats({ baseTeaId: mix.baseTeaId, ingredients: mix.ingredients, sugar: mix.sugar, methodId: mix.methodId })
@@ -138,8 +140,8 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
   const full = mix.ingredients.length >= limit
   const temps = allowedTemperatures(mix.methodId)
   const shown: Ingredient[] = INGREDIENTS.filter((i) => category === 'all' || i.category === category)
-  const baseTeas = availableBaseTeas(level)
-  const lockedBaseTeas = BASE_TEAS.filter((t) => t.level > level)
+  const baseTeas = availableBaseTeas(level, unlocked)
+  const lockedBaseTeas = BASE_TEAS.filter((t) => !baseTeas.some((b) => b.id === t.id))
 
   const price = priceText.trim() === '' ? suggestedPrice(cost) : Number(priceText)
   const save = () => {
@@ -204,8 +206,8 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
                 </button>
               ))}
               {lockedBaseTeas.map((t) => (
-                <button key={t.id} className="chip locked" disabled title={`需要店鋪 LV${t.level}`}>
-                  {t.name} 🔒LV{t.level}
+                <button key={t.id} className="chip locked" disabled title={t.level > level ? `需要店鋪 LV${t.level}` : `到商店購買（$${t.unlockCost}）`}>
+                  {t.name} {t.level > level ? `🔒LV${t.level}` : '🔒未購'}
                 </button>
               ))}
             </div>
@@ -230,12 +232,12 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
             </div>
             <div className="grid">
               {shown.map((ing) => {
-                const lock = ingredientLock(ing, level, month)
+                const lock = ingredientLock(ing, level, month, unlocked)
                 const picked = mix.ingredients.some((ri) => ri.id === ing.id)
                 const peak = ing.peakMonths?.includes(month)
                 const disabled = lock !== undefined || (!picked && full)
                 const lockText =
-                  lock === 'level' ? `需要店鋪 LV${ing.level}` : lock === 'season' ? '非產季，無法使用' : undefined
+                  lock === 'level' ? `需要店鋪 LV${ing.level}` : lock === 'shop' ? `到商店購買（$${ing.unlockCost}）` : lock === 'season' ? '非產季，無法使用' : undefined
                 const tags = [
                   ing.seasonMonths ? '季節限定' : '',
                   peak ? '盛產七折' : '',
@@ -254,7 +256,7 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
                     <Swatch color={CATEGORY_COLOR[ing.category]} />
                     <span className="card-name">{ing.name}</span>
                     <span className="card-tag">
-                      {lock === 'level' ? `LV${ing.level}` : lock === 'season' ? '休產' : peak ? '七折' : ing.alcohol ? '酒' : ''}
+                      {lock === 'level' ? `LV${ing.level}` : lock === 'shop' ? '未購' : lock === 'season' ? '休產' : peak ? '七折' : ing.alcohol ? '酒' : ''}
                     </span>
                   </button>
                 )
@@ -291,7 +293,7 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
             <div>
               <h2>作法</h2>
               <div className="chips">
-                {availableMethods(level).map((m) => (
+                {availableMethods(level, unlocked).map((m) => (
                   <button
                     key={m.id}
                     className={'chip' + (mix.methodId === m.id ? ' on' : '')}
@@ -302,9 +304,9 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
                     {m.name}
                   </button>
                 ))}
-                {METHODS.filter((m) => m.level > level).map((m) => (
-                  <button key={m.id} className="chip locked" disabled title={`需要店鋪 LV${m.level}`}>
-                    {m.name} 🔒LV{m.level}
+                {METHODS.filter((m) => !availableMethods(level, unlocked).some((a) => a.id === m.id)).map((m) => (
+                  <button key={m.id} className="chip locked" disabled title={m.level > level ? `需要店鋪 LV${m.level}` : `到商店購買（$${m.unlockCost}）`}>
+                    {m.name} {m.level > level ? `🔒LV${m.level}` : '🔒未購'}
                   </button>
                 ))}
               </div>
