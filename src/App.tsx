@@ -23,6 +23,8 @@ import { applyRepDelta, mergeMods, nextCleanliness, nextHeat, planCost, planEffe
 import { pay } from './game/finance'
 import { consumeBuffs, rollStock, unlockedSet, type ShopState } from './game/shop'
 import { checkLevelUp, nextFame, nextReputation, operatingMods } from './game/upgrade'
+import InterviewPage from './components/InterviewPage'
+import type { HiredStaff } from './game/interview'
 import UpgradeDialog from './components/UpgradeDialog'
 import type { RecipeBook } from './game/tasting'
 import { advanceTrend, trendMessage, trendPhase, type TrendState } from './game/trends'
@@ -32,7 +34,7 @@ import { TREND_NAMES } from './data/trends'
 import './App.css'
 import './components/Title.css'
 
-type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats' | 'shop' | 'backpack' | 'marketing'
+type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats' | 'shop' | 'backpack' | 'marketing' | 'interview'
 
 type Screen = { kind: 'title' } | { kind: 'game'; data: GameData; id: number }
 
@@ -74,6 +76,7 @@ interface Parts {
   plan: Plan
   trend: TrendState
   signature: Signature | null
+  staff: HiredStaff[]
 }
 
 function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
@@ -96,6 +99,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const [plan, setPlan] = useState<Plan>(initial.plan)
   const [trend, setTrend] = useState<TrendState>(initial.trend)
   const [signature, setSig] = useState<Signature | null>(initial.signature)
+  const [staff, setStaff] = useState<HiredStaff[]>(initial.staff)
   // 季節與風潮的通知（不存檔，可關閉）
   const [notices, setNotices] = useState<string[]>([])
   const pushNotices = (msgs: string[]) => msgs.length > 0 && setNotices((n) => [...n, ...msgs])
@@ -118,7 +122,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const left = daysLeft(config, history)
 
   // 存檔：只有按「儲存」才寫入。未存檔 = 目前任何一部分狀態與上次存檔／讀檔時不是同一份。
-  const parts: Parts = { book, drinks, level, fame, reputation, month, history, wallet, shop, world, cleanliness, plan, trend, signature }
+  const parts: Parts = { book, drinks, level, fame, reputation, month, history, wallet, shop, world, cleanliness, plan, trend, signature, staff }
   const savedParts = useRef<Parts>(parts)
   const [, bump] = useState(0)
   const dirty = (Object.keys(parts) as (keyof Parts)[]).some((k) => parts[k] !== savedParts.current[k])
@@ -148,6 +152,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
       plan,
       trend,
       signature,
+      staff,
     }
     return toSave(game, Date.now())
   }
@@ -247,6 +252,9 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
         </button>
         <button className={page === 'marketing' ? 'on' : ''} onClick={() => setPage('marketing')}>
           行銷維護
+        </button>
+        <button className={page === 'interview' ? 'on' : ''} onClick={() => setPage('interview')}>
+          招聘（{staff.length}）
         </button>
         <button className={page === 'shop' ? 'on' : ''} onClick={() => setPage('shop')}>
           商店
@@ -351,6 +359,10 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
         />
       )}
       {page === 'marketing' && <MarketingPage plan={plan} onChange={setPlan} cleanliness={cleanliness} wallet={wallet} locked={phase !== 'before'} />}
+      {/* 招聘頁保持掛載，切頁不會遺失面試進度 */}
+      <div hidden={page !== 'interview'}>
+        <InterviewPage staff={staff} day={day} onChange={setStaff} />
+      </div>
       {page === 'backpack' && <BackpackPage shop={shop} onChange={setShop} />}
       {page === 'book' && <RecipeBookPage book={book} />}
       {page === 'stats' && <StatsPage history={history} level={level} progress={progress} />}
