@@ -7,6 +7,7 @@ import { WEATHER_NAMES } from '../data/weather'
 import { MAINTENANCE, MARKETING, MAX_MARKETING, START_CLEANLINESS } from '../data/marketing'
 import type { Plan } from './marketing'
 import type { GameData } from './run'
+import type { DayRecord } from './report'
 import { newTrend } from './trends'
 import { EVENTS } from '../data/events'
 import { newEvents } from './events'
@@ -15,6 +16,9 @@ import { MAX_STAFF } from '../data/recruit'
 import { POSTS, STAFF_MAX_LEVEL, STARTERS, FATIGUE_MAX, type PostId } from '../data/staff'
 import { hiredCount, newHired, starterStaff, type HiredStaff } from './interview'
 import { expToNext, profileOf } from './staff'
+import { legacyHonors, type HonorState } from './honors'
+import { CONTESTS, ANNUAL_NAMES } from '../data/honors'
+import { ACHIEVEMENTS } from '../data/achievements'
 
 // 存檔：5 個存檔格放在同一個 localStorage key（SAVE_KEY）。
 // 只有玩家按「儲存」才會寫入；讀到壞資料一律當作「損毀」處理，不丟例外。
@@ -62,6 +66,8 @@ const PORTIONS = ['less', 'normal', 'more']
 const MARKETING_IDS = new Set(MARKETING.map((m) => m.id))
 const MAINTENANCE_IDS = new Set(MAINTENANCE.map((m) => m.id))
 const EVENT_IDS = new Set(EVENTS.map((e) => e.id))
+const CONTEST_IDS = new Set([...CONTESTS.map((c) => c.id), ...Object.keys(ANNUAL_NAMES)])
+const ACHIEVEMENT_IDS = new Set(ACHIEVEMENTS.map((a) => a.id))
 const DAY_NUM_FIELDS = ['visitors', 'cups', 'revenue', 'cost', 'profit', 'salary', 'rent', 'net', 'margin', 'averageScore', 'abandoned', 'noBuy']
 
 function validDrink(d: unknown): boolean {
@@ -84,6 +90,8 @@ function validRecord(r: unknown): boolean {
   if (!isStr(r.weather) || !(r.weather in WEATHER_NAMES)) return false
   if (!DAY_NUM_FIELDS.every((k) => isNum(r[k]))) return false
   if (r.promo !== undefined && !isNum(r.promo)) return false
+  // 後來加的統計欄位：舊存檔沒有，有的話要是數字
+  if (['complaints', 'clean', 'iceCups', 'iceScore', 'hotCups', 'hotScore'].some((k) => r[k] !== undefined && !isNum(r[k]))) return false
   if (r.events !== undefined && !isStrArr(r.events)) return false
   return isObj(r.perDrink) && Object.values(r.perDrink).every((d) => isObj(d) && isStr(d.name) && isNum(d.cups) && isNum(d.revenue) && isNum(d.scoreSum))
 }
@@ -125,6 +133,41 @@ function validEvents(e: unknown): boolean {
   if (e.today === null) return true
   const t = e.today
   return isObj(t) && isStr(t.id) && EVENT_IDS.has(t.id) && isNum(t.startDay) && isNum(t.endDay) && t.endDay >= t.startDay && isNum(t.rand) && t.rand >= 0 && t.rand <= 1
+}
+
+function validStamp(s: unknown): boolean {
+  return isObj(s) && isInt(s.dayIndex, 1, 1e6) && isInt(s.month, 1, 12) && isInt(s.day, 1, 31)
+}
+
+function validStat(s: unknown): boolean {
+  return isObj(s) && isNum(s.revenue) && isNum(s.cups) && isNum(s.avg)
+}
+
+function validBoard(b: unknown): boolean {
+  if (!isObj(b) || !isInt(b.monthIndex, 1, 1e6) || !isInt(b.month, 1, 12) || !validStamp(b.stamp)) return false
+  if (!validStat(b.player) || !validStat(b.rival) || (b.rank !== 1 && b.rank !== 2)) return false
+  return b.complaints === null || isNum(b.complaints)
+}
+
+function validResult(r: unknown): boolean {
+  if (!isObj(r) || (r.kind !== 'contest' && r.kind !== 'annual') || !isStr(r.id) || !CONTEST_IDS.has(r.id)) return false
+  if (!isInt(r.year, 1, 1e6) || !validStamp(r.stamp) || typeof r.won !== 'boolean' || !isStr(r.note)) return false
+  return (r.playerScore === undefined || isNum(r.playerScore)) && (r.rivalScore === undefined || isNum(r.rivalScore))
+}
+
+/** 成就與排行紀錄：未知的成就 id（日後版本移除的）直接忽略，不算壞檔。 */
+function parseHonors(raw: unknown, history: DayRecord[]): HonorState | undefined {
+  if (raw === undefined) return legacyHonors(history)
+  if (!isObj(raw) || !isObj(raw.unlocked) || !Array.isArray(raw.boards) || !Array.isArray(raw.results)) return undefined
+  if (!raw.boards.every(validBoard) || !raw.results.every(validResult)) return undefined
+  if (!isInt(raw.streak, 0, 1e6) || !isInt(raw.bestStreak, 0, 1e6) || !isInt(raw.zeroMonths, 0, 1e6) || !isInt(raw.settledMonth, 0, 1e6)) return undefined
+  if (!isStrArr(raw.majorKinds) || !isStrArr(raw.creativeDrinks)) return undefined
+  const unlocked: HonorState['unlocked'] = {}
+  for (const [id, st] of Object.entries(raw.unlocked)) {
+    if (!validStamp(st)) return undefined
+    if (ACHIEVEMENT_IDS.has(id)) unlocked[id] = st as HonorState['unlocked'][string]
+  }
+  return { ...(raw as unknown as HonorState), unlocked }
 }
 
 function validSignature(s: unknown, drinks: readonly { id: string }[]): boolean {
@@ -199,8 +242,10 @@ export function parseSave(raw: unknown): SaveData | undefined {
   // 員工名冊也是後來加的欄位：舊存檔沒有就只有開局的基本員工
   const staff = parseStaff(raw.staff === undefined ? [] : raw.staff)
   if (!staff) return undefined
+  const honors = parseHonors(raw.honors, raw.history as DayRecord[])
+  if (!honors) return undefined
   if (!validTrend(trend) || !validSignature(signature, raw.drinks as { id: string }[])) return undefined
-  return { ...raw, fame, reputation, cleanliness, plan, trend, events, signature, staff } as unknown as SaveData
+  return { ...raw, fame, reputation, cleanliness, plan, trend, events, signature, staff, honors } as unknown as SaveData
 }
 
 // ---------- 讀寫 ----------

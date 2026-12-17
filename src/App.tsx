@@ -29,6 +29,9 @@ import { hiredCount, type HiredStaff } from './game/interview'
 import { crewMods, nameOf, planDuty, settleStaffDay, staffBuffs, staffWarnings, type Duty } from './game/staff'
 import { POSTS, type PostId } from './data/staff'
 import UpgradeDialog from './components/UpgradeDialog'
+import AchievementsPage from './components/AchievementsPage'
+import HonorDialog from './components/HonorDialog'
+import { achievementCounts, settleDay, type HonorReport, type HonorState } from './game/honors'
 import type { RecipeBook } from './game/tasting'
 import { advanceTrend, trendMessage, trendPhase, type TrendState } from './game/trends'
 import { applyEventMods, applyStaffEvent, eventMods, eventPreview, openingNotice, recordLine, resolveToday, rollEvent, type EventState } from './game/events'
@@ -39,7 +42,7 @@ import { TREND_NAMES } from './data/trends'
 import './App.css'
 import './components/Title.css'
 
-type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats' | 'shop' | 'backpack' | 'marketing' | 'interview' | 'staff'
+type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats' | 'shop' | 'backpack' | 'marketing' | 'interview' | 'staff' | 'achievements'
 
 type Screen = { kind: 'title' } | { kind: 'game'; data: GameData; id: number }
 
@@ -83,6 +86,7 @@ interface Parts {
   events: EventState
   signature: Signature | null
   staff: HiredStaff[]
+  honors: HonorState
 }
 
 function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
@@ -107,6 +111,9 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const [events, setEvents] = useState<EventState>(initial.events)
   const [signature, setSig] = useState<Signature | null>(initial.signature)
   const [staff, setStaff] = useState<HiredStaff[]>(initial.staff)
+  const [honors, setHonors] = useState<HonorState>(initial.honors)
+  // 月底結算的內容（排行、比賽、年度獎）：關閉前一直顯示，不存檔
+  const [report, setReport] = useState<HonorReport | null>(null)
   // 季節與風潮的通知（不存檔，可關閉）
   const [notices, setNotices] = useState<string[]>([])
   const pushNotices = (msgs: string[]) => msgs.length > 0 && setNotices((n) => [...n, ...msgs])
@@ -141,7 +148,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const left = daysLeft(config, history)
 
   // 存檔：只有按「儲存」才寫入。未存檔 = 目前任何一部分狀態與上次存檔／讀檔時不是同一份。
-  const parts: Parts = { book, drinks, level, fame, reputation, month, history, wallet, shop, world, cleanliness, plan, trend, events, signature, staff }
+  const parts: Parts = { book, drinks, level, fame, reputation, month, history, wallet, shop, world, cleanliness, plan, trend, events, signature, staff, honors }
   const savedParts = useRef<Parts>(parts)
   const [, bump] = useState(0)
   const dirty = (Object.keys(parts) as (keyof Parts)[]).some((k) => parts[k] !== savedParts.current[k])
@@ -173,6 +180,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
       events,
       signature,
       staff,
+      honors,
     }
     return toSave(game, Date.now())
   }
@@ -212,30 +220,53 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
 
   // 打烊：把當天訂單的評分寫進現有飲料（營業中若改過名稱、價目、刪除，以現況為準）
   const applyDayOrders = (orders: readonly Order[], record: Omit<DayRecord, 'dayIndex' | 'monthIndex'>) => {
-    const newHistory = appendRecord(history, eventLineToday.current ? { ...record, events: [eventLineToday.current] } : record)
+    // 客訴：低分杯子 + 當天的客訴類事件；清潔度記當天開店時的數值（衛生評鑑用）
+    const hit = resolved?.hit ? resolved.def : undefined
+    const stamped = { ...record, clean: cleanliness, complaints: (record.complaints ?? 0) + (hit?.complaint ? 1 : 0) }
+    const newHistory = appendRecord(history, eventLineToday.current ? { ...stamped, events: [eventLineToday.current] } : stamped)
     eventLineToday.current = undefined
     setHistory(newHistory)
     // 行銷與維護費開店時已先扣，這裡只入帳其餘的淨利
     setWallet((w) => settleWallet(w, record.net + (record.promo ?? 0)))
     // 知名度、口碑成長（含行銷），清潔度與行銷熱度更新，再判斷是否升級（一次最多升一級）
-    const newFame = nextFame(fame, record, effects.fameGain)
+    let newFame = nextFame(fame, record, effects.fameGain)
     // 招牌：先累計今天賣出的杯數，口碑加成要招牌在架上才算
     const newSig = addSignatureCups(signature, orders)
     setSig(newSig)
-    const newRep = applyRepDelta(nextReputation(reputation, record, effectiveSignatureBonus(newSig, drinks, level, month)), effects)
+    let newRep = applyRepDelta(nextReputation(reputation, record, effectiveSignatureBonus(newSig, drinks, level, month)), effects)
     const newClean = nextCleanliness(cleanliness, record.visitors, effects)
-    setFame(newFame)
-    setReputation(newRep)
     setCleanliness(newClean)
     setPlan(nextHeat)
-    const up = checkLevelUp(level, { monthRevenue: currentMonthRevenue(newHistory), fame: newFame, reputation: newRep, cleanliness: newClean })
+    const gate = (f: number, r: number) => checkLevelUp(level, { monthRevenue: currentMonthRevenue(newHistory), fame: f, reputation: r, cleanliness: newClean })
+    // 員工：上班的人累積疲勞與經驗、可能過勞生病；沒上班的人恢復。排休只管一天
+    const today = dutyToday.current ?? { duty, fatigueRate: buffs.fatigueRate }
+    const settled = settleStaffDay(staff, today.duty, { cups: orders.length, fatigueRate: today.fatigueRate }, Math.random)
+    const newDrinks = drinks.map((d) => orders.filter((o) => o.drinkId === d.id).reduce((acc, o) => recordRating(acc, o.overall), d))
+    // 榮譽：創意獎、月排行、比賽、年度獎、成就；獎勵（現金、知名度、口碑）一併入帳，再判斷升級
+    const hs = settleDay(honors, {
+      districtId: 'residential',
+      history: newHistory,
+      drinks: newDrinks,
+      staff: settled.staff,
+      level: gate(newFame, newRep) ?? level,
+      fame: newFame,
+      reputation: newRep,
+      bookSize: book.size,
+      majorHit: hit?.major ? hit.id : undefined,
+    })
+    setHonors(hs.honors)
+    pushNotices(hs.notes)
+    if (hs.report) setReport(hs.report)
+    if (hs.reward.cash !== 0) setWallet((w) => ({ ...w, cash: w.cash + hs.reward.cash }))
+    newFame = Math.max(0, newFame + hs.reward.fame)
+    newRep = Math.min(100, Math.max(0, newRep + hs.reward.rep))
+    setFame(newFame)
+    setReputation(newRep)
+    const up = gate(newFame, newRep)
     if (up !== undefined) {
       setLevel(up)
       setUpgraded(up)
     }
-    // 員工：上班的人累積疲勞與經驗、可能過勞生病；沒上班的人恢復。排休只管一天
-    const today = dutyToday.current ?? { duty, fatigueRate: buffs.fatigueRate }
-    const settled = settleStaffDay(staff, today.duty, { cups: orders.length, fatigueRate: today.fatigueRate }, Math.random)
     setStaff(settled.staff)
     pushNotices(settled.events)
     dutyToday.current = null
@@ -245,9 +276,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
     pushNotices(tr.events.map((e) => trendMessage(e.event, e.category, tr.state.active ?? undefined)))
     // 打烊後準備隔天的商店上架（用升級後的等級）
     setShop((sh) => ({ ...sh, stock: rollStock(sh.stock.day + 1, up ?? level, sh.unlocked, Math.random) }))
-    setDrinks((list) =>
-      list.map((d) => orders.filter((o) => o.drinkId === d.id).reduce((acc, o) => recordRating(acc, o.overall), d)),
-    )
+    setDrinks(newDrinks)
   }
 
   // 換日：抽今天的事件（員工事件當場生效；颱風會改天氣）。回傳最後的天氣
@@ -322,6 +351,9 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
         </button>
         <button className={page === 'stats' ? 'on' : ''} onClick={() => setPage('stats')}>
           統計
+        </button>
+        <button className={page === 'achievements' ? 'on' : ''} onClick={() => setPage('achievements')}>
+          成就榮譽（{achievementCounts(honors).done}）
         </button>
       </nav>
       {(notices.length > 0 || phaseOfTrend.kind !== 'none') && (
@@ -431,6 +463,9 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
       {page === 'staff' && <StaffPage staff={staff} level={level} shop={shop} locked={phase !== 'before'} onChange={setStaff} />}
       {page === 'backpack' && <BackpackPage shop={shop} staff={staff} onChange={setShop} onStaffChange={setStaff} />}
       {page === 'book' && <RecipeBookPage book={book} />}
+      {page === 'achievements' && (
+        <AchievementsPage honors={honors} history={history} level={level} fame={fame} reputation={reputation} bookSize={book.size} staff={staff} />
+      )}
       {page === 'stats' && <StatsPage history={history} level={level} progress={progress} />}
       {savePanel && (
         <SavePanel
@@ -444,6 +479,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
           }}
         />
       )}
+      {report && <HonorDialog report={report} onClose={() => setReport(null)} />}
       {upgraded !== null && <UpgradeDialog level={upgraded} onClose={() => setUpgraded(null)} />}
       {leaving && (
         <ConfirmDialog
