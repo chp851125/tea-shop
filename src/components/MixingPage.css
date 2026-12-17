@@ -48,3 +48,11 @@
 .detail h3 { margin: 0 0 4px; font-size: 15px; }
 .detail p { margin: 0 0 4px; line-height: 1.5; }
 .muted { color: #8a7f74; font-size: 12px; margin: 0; }
+.tasting { display: flex; flex-direction: column; gap: 6px; }
+.taste-btn { padding: 8px; border: 0; border-radius: 8px; background: #d98c3f; color: #fff; font-size: 15px; cursor: pointer; }
+.taste-classic { padding: 6px 8px; background: #fff3d6; border: 1px solid #e8c36a; border-radius: 6px; font-size: 13px; }
+.taster { padding: 6px 8px; background: #fff; border: 1px solid #e3d9ca; border-radius: 6px; font-size: 13px; }
+.taster-head { display: flex; justify-content: space-between; font-weight: bold; }
+.taster-score { color: #a0501a; }
+.taster-sub { color: #8a7f74; font-size: 12px; }
+.taster-comment { margin-top: 2px; line-height: 1.5; }

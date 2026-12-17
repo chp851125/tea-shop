@@ -1,0 +1,8 @@
+.rbook { max-width: 1200px; margin: 0 auto; padding: 16px; font-family: system-ui, 'Noto Sans TC', sans-serif; color: #2b2622; }
+.rbook h1 { margin: 0 0 4px; font-size: 22px; }
+.rbook-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-top: 12px; }
+.rbook-card { padding: 8px 10px; border: 1px dashed #cfc5b8; border-radius: 8px; background: #f3eee6; color: #9a8f84; min-height: 64px; }
+.rbook-card.found { border: 1px solid #d98c3f; background: #fff; color: #2b2622; }
+.rbook-name { font-weight: bold; font-size: 15px; }
+.rbook-lv { font-size: 11px; color: #8a5a20; }
+.rbook-detail { font-size: 12px; margin-top: 4px; line-height: 1.5; }
