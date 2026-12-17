@@ -1,5 +1,5 @@
 import { EMPLOYEES, FIT_WAGE_MULT, type Employee, type Fit } from '../data/employees'
-import { APPLICANTS_PER_DAY, MAX_STAFF } from '../data/recruit'
+import { MAX_STAFF } from '../data/recruit'
 
 // 招聘面試的規則。純函式，與 React 無關。
 
@@ -15,31 +15,10 @@ export interface HiredStaff {
 const BY_ID = new Map(EMPLOYEES.map((e) => [e.id, e]))
 export const employeeById = (id: string): Employee | undefined => BY_ID.get(id)
 
-/** 可重現的亂數（mulberry32）。 */
-function seededRng(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-/**
- * 某一天的應徵者：從 20 位裡依「天數」固定抽出 APPLICANTS_PER_DAY 位（同一天重新整理或讀檔結果一樣），
- * 再排除已在職的。所以錄取一位後，今天的名單只會少一位，不會整批換人。
- */
-export function applicantsForDay(day: number, hired: readonly HiredStaff[]): Employee[] {
+/** 可面試的人選：全部 20 位員工扣掉已在職的（解僱後可再次面試）。 */
+export function availableApplicants(hired: readonly HiredStaff[]): Employee[] {
   const taken = new Set(hired.map((h) => h.id))
-  const rng = seededRng(day * 7919 + 13)
-  const arr = [...EMPLOYEES]
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1))
-    ;[arr[i], arr[j]] = [arr[j], arr[i]]
-  }
-  return arr.slice(0, APPLICANTS_PER_DAY).filter((e) => !taken.has(e.id))
+  return EMPLOYEES.filter((e) => !taken.has(e.id))
 }
 
 /** 面試結果：問了哪一題、有反問時選了哪個回答、最後要求的日薪。 */
