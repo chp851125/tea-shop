@@ -1,0 +1,11 @@
+.stats-page { max-width: 1200px; margin: 0 auto; padding: 16px; font-family: system-ui, 'Noto Sans TC', sans-serif; color: #2b2622; }
+.stats-page h1 { margin: 0 0 8px; font-size: 22px; }
+.stats-page h3 { margin: 12px 0 4px; font-size: 15px; }
+.stats-page .dim { color: #8a7f74; }
+.sp-total { padding: 8px 12px; background: #f7efe2; border-radius: 8px; font-size: 14px; }
+.sp-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.sp-charts section { background: #fff; border: 1px solid #eadfce; border-radius: 8px; padding: 4px 12px 8px; }
+.sp-chart { width: 100%; height: auto; }
+.sp-table { max-width: 720px; }
+.sp-bar { width: 40%; }
+.sp-bar i { display: block; height: 10px; background: #d98c3f; border-radius: 3px; }
