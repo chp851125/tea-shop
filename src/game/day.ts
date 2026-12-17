@@ -1,0 +1,534 @@
+import {
+  CLOSE_HOUR,
+  DEFAULT_SERVICE_SEC,
+  DEST_PER_FAME,
+  JOIN_BASE,
+  JOIN_FAME_HALF,
+  JOIN_FAME_MAX,
+  MONTH_TRAFFIC,
+  OPEN_HOUR,
+  PASSERBY_LINGER_SEC,
+  PATIENCE_BASE_SEC,
+  PATIENCE_JITTER,
+  PATIENCE_PER_REP,
+  RECRUIT_BASE,
+  RECRUIT_FAME_HALF,
+  RECRUIT_FAME_MAX,
+  RECRUIT_MAX,
+  RECRUIT_MIN,
+  RECRUIT_PER_CHARM,
+  RECRUIT_REP_MAX,
+  REGULAR_CAP_BASE,
+  REGULAR_CAP_PER_REP,
+  REGULAR_CHURN_P,
+  REGULAR_CHURN_SCORE,
+  REGULAR_JOIN_P,
+  REGULAR_JOIN_SCORE,
+  REGULAR_PATIENCE_MULT,
+  REGULAR_SATISFACTION_WEIGHT,
+  REGULAR_VISIT_BASE,
+  SATIETY_DECAY_PER_DAY,
+  TICK_SEC,
+  WALKAWAY_SEC,
+} from '../data/business'
+import { CUSTOMER_SEGMENTS, type CustomerSegment, type Gender, type TastePrefs } from '../data/customers'
+import { DISTRICTS, type District, type DistrictId } from '../data/districts'
+import { WEATHER_DEST, WEATHER_TRAFFIC, type Weather } from '../data/weather'
+import { recordRating, type Drink } from './drinks'
+import { appraise, buildMenu, buyProbability, chooseIndex, orderComment, type MenuEntry } from './order'
+import { makeTaster, type Rng } from './scoring'
+import { feelTemp } from './weather'
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+const SEGMENT_BY_ID = new Map(CUSTOMER_SEGMENTS.map((s) => [s.id, s]))
+
+// ---------- 型別（皆為可序列化的純資料，日後直接存檔） ----------
+
+/** 熟客：記得本店，喜好固定，對同一杯會喝膩。 */
+export interface Regular {
+  id: string
+  segmentId: string
+  name: string
+  gender: Gender
+  prefs: TastePrefs
+  visits: number
+  /** 滿意度：近期總評的移動平均（0–10） */
+  satisfaction: number
+  /** 各飲料的膩感累積（以飲料 id 為鍵），每天衰減 */
+  bored: Record<string, number>
+  /** 最近一次總評偏低，隔天可能不再光顧 */
+  unhappy: boolean
+}
+
+export interface DayConfig {
+  districtId: DistrictId
+  month: number
+  weather: Weather
+  /** 店鋪等級（決定哪些飲料能賣） */
+  level: number
+  fame: number
+  reputation: number
+  drinks: readonly Drink[]
+  regulars: readonly Regular[]
+  /** 下一個熟客編號（回傳於 DayResult，供日後存檔延續） */
+  nextRegularId: number
+  /** 出一杯所需秒數；日後由員工與設備決定 */
+  serviceSec?: number
+  /** 事件造成的氣溫修正（寒流 −、熱浪 +） */
+  tempShift?: number
+  /** 事件造成的人流倍率 */
+  trafficMult?: number
+  /** 招攬的魅力加成（員工魅力，日後接上） */
+  charm?: number
+}
+
+export interface Customer {
+  id: number
+  segmentId: string
+  name: string
+  gender: Gender
+  prefs: TastePrefs
+  /** 耐心（秒） */
+  patience: number
+  arrivedAt: number
+  source: 'walk' | 'fame' | 'recruit' | 'regular'
+  regularId?: string
+}
+
+export interface Passerby {
+  customer: Customer
+  expiresAt: number
+}
+
+export interface Order {
+  at: number
+  customerId: number
+  segmentId: string
+  name: string
+  gender: Gender
+  isRegular: boolean
+  drinkId: string
+  drinkName: string
+  price: number
+  cost: number
+  /** 四項各 0–10（四捨五入） */
+  taste: number
+  pairing: number
+  temp: number
+  priceScore: number
+  /** 總評（一位小數） */
+  overall: number
+  comment: string
+}
+
+export interface DayStats {
+  /** 走過店門口的路人 */
+  passersby: number
+  /** 路人自己排隊、專程來店、熟客上門、被招攬 */
+  joinedWalk: number
+  joinedFame: number
+  joinedRegular: number
+  joinedRecruit: number
+  recruitTried: number
+  recruitSucceeded: number
+  /** 等太久離開 */
+  abandoned: number
+  /** 看完菜單沒買 */
+  noBuy: number
+  /** 打烊時仍在排隊 */
+  leftAtClose: number
+}
+
+export interface DayState {
+  config: DayConfig
+  district: District
+  menu: MenuEntry[]
+  /** 目前時間（從 0 起算的營業秒數） */
+  now: number
+  /** 營業總秒數 */
+  endSec: number
+  nextCustomerId: number
+  passersby: Passerby[]
+  queue: Customer[]
+  /** 櫃檯忙到何時 */
+  busyUntil: number
+  orders: Order[]
+  /** 今天預定上門的熟客：到點進隊 */
+  scheduled: { at: number; regularId: string }[]
+  /** 本日更新中的熟客（與 config.regulars 無共用物件） */
+  regulars: Regular[]
+  nextRegularId: number
+  stats: DayStats
+  serviceSec: number
+  hourWeightSum: number
+}
+
+// ---------- 人流 ----------
+
+export function hourOf(sec: number): number {
+  return OPEN_HOUR + Math.floor(sec / 3600)
+}
+
+function hourMult(d: District, hour: number): number {
+  return d.hourMult[hour] ?? 0
+}
+
+function hourWeightSum(d: District): number {
+  let s = 0
+  for (let h = OPEN_HOUR; h < CLOSE_HOUR; h++) s += hourMult(d, h)
+  return s
+}
+
+/** 路人自己排隊的機率。 */
+export function joinChance(fame: number): number {
+  return JOIN_BASE + (JOIN_FAME_MAX * fame) / (fame + JOIN_FAME_HALF)
+}
+
+/** 招攬成功率；開局（知名度、口碑都低）也不低於 RECRUIT_MIN。 */
+export function recruitChance(fame: number, reputation: number, charm = 0): number {
+  const p =
+    RECRUIT_BASE +
+    (RECRUIT_FAME_MAX * fame) / (fame + RECRUIT_FAME_HALF) +
+    RECRUIT_REP_MAX * clamp(reputation / 100, 0, 1) +
+    RECRUIT_PER_CHARM * charm
+  return clamp(p, RECRUIT_MIN, RECRUIT_MAX)
+}
+
+/** 每秒路人數。 */
+export function passerRate(cfg: DayConfig, d: District, hour: number): number {
+  const traffic = (MONTH_TRAFFIC[cfg.month] ?? 1) * WEATHER_TRAFFIC[cfg.weather] * (cfg.trafficMult ?? 1)
+  return (d.passersPerMinute * hourMult(d, hour) * traffic) / 60
+}
+
+/** 每秒專程客數（知名度帶來）。 */
+export function destRate(cfg: DayConfig, d: District, hour: number, weightSum: number): number {
+  const traffic = (MONTH_TRAFFIC[cfg.month] ?? 1) * WEATHER_DEST[cfg.weather] * (cfg.trafficMult ?? 1)
+  return (cfg.fame * DEST_PER_FAME * traffic * hourMult(d, hour)) / (weightSum * 3600)
+}
+
+function poisson(lambda: number, rng: Rng): number {
+  if (lambda <= 0) return 0
+  const limit = Math.exp(-lambda)
+  let k = 0
+  let p = 1
+  do {
+    k++
+    p *= rng()
+  } while (p > limit)
+  return k - 1
+}
+
+/** 依地區與時段抽出客群。 */
+export function pickSegment(d: District, hour: number, rng: Rng): CustomerSegment {
+  const weights = CUSTOMER_SEGMENTS.map((s) => {
+    const base = d.segmentWeights[s.id] ?? 0
+    const boost = d.segmentHourBoosts[s.id]?.find((b) => hour >= b.from && hour < b.to)?.mult ?? 1
+    return base * boost
+  })
+  let r = rng() * weights.reduce((a, b) => a + b, 0)
+  for (let i = 0; i < weights.length; i++) {
+    r -= weights[i]
+    if (r < 0) return CUSTOMER_SEGMENTS[i]
+  }
+  return CUSTOMER_SEGMENTS[CUSTOMER_SEGMENTS.length - 1]
+}
+
+function patienceOf(reputation: number, regular: boolean, rng: Rng): number {
+  const base = PATIENCE_BASE_SEC + reputation * PATIENCE_PER_REP
+  const jitter = 1 + (rng() * 2 - 1) * PATIENCE_JITTER
+  return base * jitter * (regular ? REGULAR_PATIENCE_MULT : 1)
+}
+
+function makeCustomer(s: DayState, segment: CustomerSegment, source: Customer['source'], rng: Rng, regular?: Regular): Customer {
+  const taster = makeTaster(segment, rng)
+  return {
+    id: s.nextCustomerId++,
+    segmentId: segment.id,
+    name: segment.name,
+    gender: regular ? regular.gender : taster.gender,
+    prefs: regular ? regular.prefs : taster.prefs,
+    patience: patienceOf(s.config.reputation, regular !== undefined, rng),
+    arrivedAt: s.now,
+    source,
+    regularId: regular?.id,
+  }
+}
+
+// ---------- 開店 ----------
+
+export function startDay(config: DayConfig, rng: Rng): DayState {
+  const district = DISTRICTS[config.districtId]
+  const weightSum = hourWeightSum(district)
+  const state: DayState = {
+    config,
+    district,
+    menu: buildMenu(config.drinks, config.level, config.month),
+    now: 0,
+    endSec: (CLOSE_HOUR - OPEN_HOUR) * 3600,
+    nextCustomerId: 1,
+    passersby: [],
+    queue: [],
+    busyUntil: 0,
+    orders: [],
+    scheduled: [],
+    regulars: config.regulars.map((r) => ({ ...r, bored: { ...r.bored } })),
+    nextRegularId: config.nextRegularId,
+    stats: { passersby: 0, joinedWalk: 0, joinedFame: 0, joinedRegular: 0, joinedRecruit: 0, recruitTried: 0, recruitSucceeded: 0, abandoned: 0, noBuy: 0, leftAtClose: 0 },
+    serviceSec: config.serviceSec ?? DEFAULT_SERVICE_SEC,
+    hourWeightSum: weightSum,
+  }
+  if (district.hasRegulars) {
+    const weather = WEATHER_DEST[config.weather]
+    for (const r of state.regulars) {
+      const p = REGULAR_VISIT_BASE * (0.6 + 0.4 * (r.satisfaction / 10)) * weather
+      if (rng() < p) state.scheduled.push({ at: scheduleTime(district, weightSum, rng), regularId: r.id })
+    }
+    state.scheduled.sort((a, b) => a.at - b.at)
+  }
+  return state
+}
+
+/** 依各小時人流權重抽一個到店時刻（秒）。 */
+function scheduleTime(d: District, weightSum: number, rng: Rng): number {
+  let r = rng() * weightSum
+  for (let h = OPEN_HOUR; h < CLOSE_HOUR; h++) {
+    r -= hourMult(d, h)
+    if (r < 0) return (h - OPEN_HOUR) * 3600 + Math.floor(rng() * 3600)
+  }
+  return (CLOSE_HOUR - OPEN_HOUR) * 3600 - 1
+}
+
+// ---------- 招攬 ----------
+
+/** 玩家點擊招攬一位路人；每位路人只能試一次。回傳是否成功（找不到該路人回傳 undefined）。 */
+export function recruit(s: DayState, customerId: number, rng: Rng): boolean | undefined {
+  const idx = s.passersby.findIndex((p) => p.customer.id === customerId)
+  if (idx < 0) return undefined
+  const [{ customer }] = s.passersby.splice(idx, 1)
+  s.stats.recruitTried++
+  const ok = rng() < recruitChance(s.config.fame, s.config.reputation, s.config.charm)
+  if (ok) {
+    s.stats.recruitSucceeded++
+    s.stats.joinedRecruit++
+    s.queue.push({ ...customer, source: 'recruit', arrivedAt: s.now })
+  }
+  return ok
+}
+
+// ---------- 時間前進 ----------
+
+/** 前進一個步長（TICK_SEC 秒）。就地更新 state 並回傳；UI 需自行觸發重繪。 */
+export function tick(s: DayState, rng: Rng): DayState {
+  const cfg = s.config
+  const d = s.district
+  s.now += TICK_SEC
+  const hour = hourOf(Math.min(s.now, s.endSec - 1))
+  const open = s.now <= s.endSec
+
+  s.passersby = s.passersby.filter((p) => p.expiresAt > s.now)
+
+  if (open) {
+    // 路人
+    const n = poisson(passerRate(cfg, d, hour) * TICK_SEC, rng)
+    for (let i = 0; i < n; i++) {
+      s.stats.passersby++
+      const c = makeCustomer(s, pickSegment(d, hour, rng), 'walk', rng)
+      if (rng() < joinChance(cfg.fame)) {
+        s.stats.joinedWalk++
+        s.queue.push(c)
+      } else {
+        s.passersby.push({ customer: c, expiresAt: s.now + PASSERBY_LINGER_SEC })
+      }
+    }
+    // 專程客
+    const m = poisson(destRate(cfg, d, hour, s.hourWeightSum) * TICK_SEC, rng)
+    for (let i = 0; i < m; i++) {
+      s.stats.joinedFame++
+      s.queue.push(makeCustomer(s, pickSegment(d, hour, rng), 'fame', rng))
+    }
+    // 熟客
+    while (s.scheduled.length > 0 && s.scheduled[0].at <= s.now) {
+      const { regularId } = s.scheduled.shift()!
+      const r = s.regulars.find((x) => x.id === regularId)
+      const seg = r && SEGMENT_BY_ID.get(r.segmentId)
+      if (r && seg) {
+        s.stats.joinedRegular++
+        s.queue.push(makeCustomer(s, seg, 'regular', rng, r))
+      }
+    }
+  }
+
+  // 等太久離開（櫃檯正在服務的不算在隊伍內）
+  const stay: Customer[] = []
+  for (const c of s.queue) {
+    if (s.now - c.arrivedAt > c.patience) s.stats.abandoned++
+    else stay.push(c)
+  }
+  s.queue = stay
+
+  // 櫃檯
+  if (open && s.queue.length > 0 && s.busyUntil <= s.now) {
+    const c = s.queue.shift()!
+    s.busyUntil = s.now + serve(s, c, hour, rng)
+  }
+
+  if (!open) {
+    s.stats.leftAtClose += s.queue.length
+    s.queue = []
+    s.passersby = []
+  }
+  return s
+}
+
+/** 服務一位客人：挑飲料、決定買不買、算評分與評語。回傳占用櫃檯的秒數。 */
+function serve(s: DayState, c: Customer, hour: number, rng: Rng): number {
+  const cfg = s.config
+  const regular = c.regularId ? s.regulars.find((r) => r.id === c.regularId) : undefined
+  const seg = SEGMENT_BY_ID.get(c.segmentId)!
+  const feel = feelTemp(cfg.month, cfg.weather, hour, cfg.tempShift ?? 0)
+
+  const options = s.menu.filter((m) => !(m.alcohol && seg.noAlcohol))
+  if (options.length === 0) {
+    s.stats.noBuy++
+    return WALKAWAY_SEC
+  }
+  const appraisals = options.map((m) => appraise(m, c.segmentId, c.prefs, feel, regular?.bored[m.drink.id] ?? 0))
+  const idx = chooseIndex(appraisals.map((a) => a.overall), rng)!
+  const entry = options[idx]
+  const a = appraisals[idx]
+  if (rng() >= buyProbability(a)) {
+    s.stats.noBuy++
+    if (regular) regular.unhappy = a.overall < REGULAR_CHURN_SCORE
+    return WALKAWAY_SEC
+  }
+
+  const taster = { segmentId: c.segmentId, name: c.name, gender: c.gender, prefs: c.prefs }
+  const order: Order = {
+    at: s.now,
+    customerId: c.id,
+    segmentId: c.segmentId,
+    name: c.name,
+    gender: c.gender,
+    isRegular: regular !== undefined,
+    drinkId: entry.drink.id,
+    drinkName: entry.drink.name,
+    price: entry.drink.price,
+    cost: entry.cost,
+    taste: Math.round(a.taste),
+    pairing: Math.round(a.pairing),
+    temp: Math.round(a.temp),
+    priceScore: Math.round(a.price),
+    overall: Math.round(a.overall * 10) / 10,
+    comment: orderComment(entry, a, taster, rng),
+  }
+  s.orders.push(order)
+
+  if (regular) {
+    regular.visits++
+    regular.bored[entry.drink.id] = (regular.bored[entry.drink.id] ?? 0) + 1
+    regular.satisfaction = regular.satisfaction * (1 - REGULAR_SATISFACTION_WEIGHT) + a.overall * REGULAR_SATISFACTION_WEIGHT
+    regular.unhappy = a.overall < REGULAR_CHURN_SCORE
+  } else if (s.district.hasRegulars) {
+    maybeBecomeRegular(s, c, entry, a.overall, rng)
+  }
+  return s.serviceSec
+}
+
+function maybeBecomeRegular(s: DayState, c: Customer, entry: MenuEntry, overall: number, rng: Rng): void {
+  const rep = s.config.reputation
+  if (overall < REGULAR_JOIN_SCORE) return
+  if (s.regulars.length >= REGULAR_CAP_BASE + rep * REGULAR_CAP_PER_REP) return
+  if (rng() >= REGULAR_JOIN_P * (0.5 + rep / 100)) return
+  s.regulars.push({
+    id: `r${s.nextRegularId++}`,
+    segmentId: c.segmentId,
+    name: c.name,
+    gender: c.gender,
+    prefs: c.prefs,
+    visits: 1,
+    satisfaction: overall,
+    bored: { [entry.drink.id]: 1 },
+    unhappy: false,
+  })
+}
+
+/** 跑到打烊。傳入 onTick 可在每步插入玩家動作（如招攬）。 */
+export function runDay(s: DayState, rng: Rng, onTick?: (s: DayState) => void): DayState {
+  while (s.now < s.endSec) {
+    tick(s, rng)
+    onTick?.(s)
+  }
+  tick(s, rng) // 打烊：清空隊伍
+  return s
+}
+
+// ---------- 日結 ----------
+
+export interface DaySummary {
+  customers: number
+  revenue: number
+  cost: number
+  profit: number
+  /** 毛利率（0–1）；沒有營收為 0 */
+  margin: number
+  averageScore: number
+  /** 銷量前三名：飲料 id、名稱、杯數 */
+  top3: { drinkId: string; name: string; cups: number }[]
+  perDrink: Record<string, number>
+}
+
+export function summarize(s: DayState): DaySummary {
+  const revenue = s.orders.reduce((a, o) => a + o.price, 0)
+  const cost = s.orders.reduce((a, o) => a + o.cost, 0)
+  const perDrink: Record<string, number> = {}
+  const names: Record<string, string> = {}
+  for (const o of s.orders) {
+    perDrink[o.drinkId] = (perDrink[o.drinkId] ?? 0) + 1
+    names[o.drinkId] = o.drinkName
+  }
+  const top3 = Object.entries(perDrink)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([drinkId, cups]) => ({ drinkId, name: names[drinkId], cups }))
+  return {
+    customers: s.orders.length,
+    revenue,
+    cost,
+    profit: revenue - cost,
+    margin: revenue > 0 ? (revenue - cost) / revenue : 0,
+    averageScore: s.orders.length > 0 ? s.orders.reduce((a, o) => a + o.overall, 0) / s.orders.length : 0,
+    top3,
+    perDrink,
+  }
+}
+
+export interface DayResult {
+  summary: DaySummary
+  /** 寫入評價後的飲料清單 */
+  drinks: Drink[]
+  /** 隔天的熟客（膩感衰減、不滿的熟客可能流失） */
+  regulars: Regular[]
+  nextRegularId: number
+}
+
+/** 結束一天：把評分寫回飲料，更新熟客。 */
+export function finishDay(s: DayState, rng: Rng): DayResult {
+  const rated = new Map<string, Drink>(s.config.drinks.map((d) => [d.id, d]))
+  for (const o of s.orders) rated.set(o.drinkId, recordRating(rated.get(o.drinkId)!, o.overall))
+  const regulars: Regular[] = []
+  for (const r of s.regulars) {
+    if (r.unhappy && rng() < REGULAR_CHURN_P) continue
+    const bored: Record<string, number> = {}
+    for (const [id, v] of Object.entries(r.bored)) {
+      const nv = v - SATIETY_DECAY_PER_DAY
+      if (nv > 0) bored[id] = nv
+    }
+    regulars.push({ ...r, bored, unhappy: false })
+  }
+  return {
+    summary: summarize(s),
+    drinks: s.config.drinks.map((d) => rated.get(d.id)!),
+    regulars,
+    nextRegularId: s.nextRegularId,
+  }
+}
