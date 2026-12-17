@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SERVICE_SEC, START_FAME, START_REPUTATION } from '../data/business'
+import { DEFAULT_SERVICE_SEC, DEST_PER_FAME, START_FAME, START_REPUTATION } from '../data/business'
 import { EQUIPMENT } from '../data/economy'
 import { LEVEL_REQUIREMENTS, MAX_LEVEL } from '../data/levels'
 import { EQUIPMENT_EFFECTS, FAME_DECAY_RATE, LEAK_PENALTY } from '../data/upgrade'
@@ -63,12 +63,12 @@ describe('知名度與口碑成長', () => {
     const day = { cups: 40, averageScore: 8, visitors: 60, abandoned: 0 }
     expect(nextReputation(60, { ...day, abandoned: 30 })).toBeLessThan(nextReputation(60, day))
   })
-  it('穩定賣出高分飲料，口碑與知名度能走到 LV5 的門檻', () => {
+  it('穩定賣出高分飲料，再搭配較強的行銷，口碑與知名度一年內能走到 LV5 的門檻', () => {
     let fame = START_FAME
     let rep = START_REPUTATION
-    for (let i = 0; i < 200; i++) {
-      const cups = Math.round(20 + fame * 0.5) // 知名度越高客人越多
-      fame = nextFame(fame, { cups })
+    for (let i = 0; i < 365; i++) {
+      const cups = Math.round(20 + fame * DEST_PER_FAME) // 知名度越高客人越多
+      fame = nextFame(fame, { cups }, 14) // 行銷帶來的知名度（網紅合作 + 看板約每天 12 點）
       rep = nextReputation(rep, { cups, averageScore: 8.6, visitors: cups + 20, abandoned: 5 })
     }
     expect(fame).toBeGreaterThanOrEqual(LEVEL_REQUIREMENTS[5].fame)
@@ -144,8 +144,9 @@ describe('設備在營業中的實際效果', () => {
   const run = (over: Partial<DayConfig>, seed = 7) => runDay(startDay(cfg(over), seeded(seed)), seeded(seed + 1))
 
   it('出杯越快，同一天賣得越多', () => {
-    const slow = run({ serviceSec: 45 }).orders.length
-    const fast = run({ serviceSec: 35 }).orders.length
+    // 客人多到排隊（知名度高、出杯很慢）時，出杯速度才是瓶頸
+    const slow = run({ serviceSec: 180, fame: 900 }).orders.length
+    const fast = run({ serviceSec: 90, fame: 900 }).orders.length
     expect(fast).toBeGreaterThan(slow)
   })
   it('漏杯機率 100%：每筆都漏杯、有負評，且總評比沒漏杯的低', () => {

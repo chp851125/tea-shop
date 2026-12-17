@@ -13,8 +13,8 @@ export interface LevelRequirement {
 export const LEVEL_REQUIREMENTS: Readonly<Record<number, LevelRequirement>> = {
   2: { monthRevenue: 30000, fame: 100, reputation: 40, cleanliness: null },
   3: { monthRevenue: 80000, fame: 250, reputation: 55, cleanliness: 60 },
-  4: { monthRevenue: 160000, fame: 450, reputation: 70, cleanliness: 75 },
-  5: { monthRevenue: 280000, fame: 700, reputation: 80, cleanliness: 85 },
+  4: { monthRevenue: 220000, fame: 450, reputation: 70, cleanliness: 75 },
+  5: { monthRevenue: 350000, fame: 700, reputation: 80, cleanliness: 85 },
 }
 
 export const MAX_LEVEL = 5

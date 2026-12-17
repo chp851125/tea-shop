@@ -9,8 +9,8 @@ export const MAX_MARKETING = 2
 export const START_CLEANLINESS = 50
 /** 每天打烊：清潔度 −（BASE + 進店客數 × PER_VISITOR）；選了「清潔」維護則 + CLEAN_GAIN */
 export const CLEAN_BASE_DECAY = 3
-export const CLEAN_PER_VISITOR = 0.12
-export const CLEAN_GAIN = 14
+export const CLEAN_PER_VISITOR = 0.05
+export const CLEAN_GAIN = 30
 
 // ---------- 副作用的「用太常」累積 ----------
 
