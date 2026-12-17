@@ -6,6 +6,7 @@ import { CUSTOMER_SEGMENTS } from '../data/customers'
 import { WEATHER_NAMES, type Weather } from '../data/weather'
 import { nextDate, weekdayName } from '../game/calendar'
 import { effectiveSpeed, formatClock, hourOf, isNight, stepsFor, type Speed } from '../game/clock'
+import type { DayModifiers } from '../game/shop'
 import { finishDay, recruit, startDay, tick, type DayState, type Order, type Regular } from '../game/day'
 import type { Drink } from '../game/drinks'
 import { buildMenu } from '../game/order'
@@ -62,13 +63,17 @@ interface Props {
   progress: LevelProgress
   /** 現金與欠款狀態（由 App 持有；打烊後 App 會入帳當日淨利） */
   wallet: Wallet
+  /** 道具帶來的營業加成（永久道具＋背包裡已使用的暫時道具），開店時套用 */
+  modifiers: DayModifiers
+  /** 開店時通知外層消耗待生效的暫時道具 */
+  onShopOpen: () => void
   /** 破產後按「重新開始」 */
   onRestart: () => void
   /** 打烊時回報當天所有訂單與結算紀錄，讓外層寫進飲料評價與歷史 */
   onDayFinished: (orders: readonly Order[], record: Omit<DayRecord, 'dayIndex' | 'monthIndex'>) => void
 }
 
-export default function StreetPage({ active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, onRestart, onDayFinished }: Props) {
+export default function StreetPage({ active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, modifiers, onShopOpen, onRestart, onDayFinished }: Props) {
   const [phase, setPhase] = useState<Phase>('before')
   const [userSpeed, setUserSpeed] = useState<Speed>('normal')
   const [date, setDate] = useState({ day: 1, weekday: 1 })
@@ -145,9 +150,10 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
 
   const openShop = () => {
     const s = startDay(
-      { districtId: 'residential', month, weather, level, fame, reputation, drinks, regulars, nextRegularId },
+      { districtId: 'residential', month, weather, level, fame, reputation, drinks, regulars, nextRegularId, ...modifiers },
       Math.random,
     )
+    onShopOpen()
     dayRef.current = s
     carryRef.current = 0
     leaveSeenRef.current = 0

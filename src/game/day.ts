@@ -80,6 +80,9 @@ export interface DayConfig {
   trafficMult?: number
   /** 招攬的魅力加成（員工魅力，日後接上） */
   charm?: number
+  /** 道具：招攬成功率加成、路人自己排隊機率加成 */
+  recruitBonus?: number
+  joinBonus?: number
 }
 
 export interface Customer {
@@ -204,17 +207,18 @@ function hourWeightSum(d: District): number {
 }
 
 /** 路人自己排隊的機率。 */
-export function joinChance(fame: number): number {
-  return JOIN_BASE + (JOIN_FAME_MAX * fame) / (fame + JOIN_FAME_HALF)
+export function joinChance(fame: number, bonus = 0): number {
+  return Math.min(1, JOIN_BASE + (JOIN_FAME_MAX * fame) / (fame + JOIN_FAME_HALF) + bonus)
 }
 
 /** 招攬成功率；開局（知名度、口碑都低）也不低於 RECRUIT_MIN。 */
-export function recruitChance(fame: number, reputation: number, charm = 0): number {
+export function recruitChance(fame: number, reputation: number, charm = 0, bonus = 0): number {
   const p =
     RECRUIT_BASE +
     (RECRUIT_FAME_MAX * fame) / (fame + RECRUIT_FAME_HALF) +
     RECRUIT_REP_MAX * clamp(reputation / 100, 0, 1) +
-    RECRUIT_PER_CHARM * charm
+    RECRUIT_PER_CHARM * charm +
+    bonus
   return clamp(p, RECRUIT_MIN, RECRUIT_MAX)
 }
 
@@ -332,7 +336,7 @@ export function recruit(s: DayState, customerId: number, rng: Rng): boolean | un
   if (idx < 0) return undefined
   const [{ customer }] = s.passersby.splice(idx, 1)
   s.stats.recruitTried++
-  const ok = rng() < recruitChance(s.config.fame, s.config.reputation, s.config.charm)
+  const ok = rng() < recruitChance(s.config.fame, s.config.reputation, s.config.charm, s.config.recruitBonus)
   if (ok) {
     s.stats.recruitSucceeded++
     s.stats.joinedRecruit++
@@ -359,7 +363,7 @@ export function tick(s: DayState, rng: Rng): DayState {
     for (let i = 0; i < n; i++) {
       s.stats.passersby++
       const c = makeCustomer(s, pickSegment(d, hour, rng), 'walk', rng)
-      if (rng() < joinChance(cfg.fame)) {
+      if (rng() < joinChance(cfg.fame, cfg.joinBonus)) {
         s.stats.joinedWalk++
         s.queue.push(c)
       } else {

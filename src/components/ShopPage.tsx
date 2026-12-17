@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { CUSTOMER_SEGMENTS } from '../data/customers'
-import { EQUIPMENT, SHOP_ITEMS, SURVEY_COST, SURVEY_REVEAL_COUNT } from '../data/economy'
+import { EQUIPMENT, ITEM_CATEGORY_LABEL, SHOP_ITEMS, SURVEY_COST, SURVEY_REVEAL_COUNT } from '../data/economy'
 import { inSeason } from '../game/mixing'
 import { INGREDIENTS } from '../data/ingredients'
 import type { Wallet } from '../game/finance'
@@ -107,7 +107,7 @@ export default function ShopPage({ wallet, shop, level, month, onChange }: Props
 
       {tab === 'items' && (
         <section>
-          <p className="dim">道具不保證出現，可重複購買。目前只記錄持有數量；效果會在員工、設備系統完成後接上。</p>
+          <p className="dim">道具不保證出現，可重複購買，買到的放進「背包」使用。永久道具較罕見，有持有上限。</p>
           {items.length === 0 ? (
             <p className="dim">今天沒有道具上架。</p>
           ) : (
@@ -116,10 +116,11 @@ export default function ShopPage({ wallet, shop, level, month, onChange }: Props
                 <div key={it.id} className="shop-card">
                   <div className="shop-name">{it.name}</div>
                   <div className="shop-sub">
-                    {it.kind === 'permanent' ? '永久' : '一次性'}・LV{it.level}・持有 {shop.items[it.id] ?? 0}
+                    {ITEM_CATEGORY_LABEL[it.category]}・LV{it.level}・持有 {shop.items[it.id] ?? 0}
+                    {it.maxOwned !== undefined && `／上限 ${it.maxOwned}`}
                   </div>
                   <div className="shop-desc">{it.effect}</div>
-                  <button disabled={!canPay(it.price)} onClick={() => apply(buyItem(wallet, shop, level, it.id))}>
+                  <button disabled={!canPay(it.price) || (it.maxOwned !== undefined && (shop.items[it.id] ?? 0) >= it.maxOwned)} onClick={() => apply(buyItem(wallet, shop, level, it.id))}>
                     購買 {money(it.price)}
                   </button>
                 </div>
