@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { CUSTOMER_SEGMENTS } from '../data/customers'
-import { EQUIPMENT, SHOP_GOODS_MAX, SHOP_GOODS_MIN, SURVEY_COST, SURVEY_REVEAL_COUNT } from '../data/economy'
+import { EQUIPMENT, SHOP_GOODS_MAX, SHOP_GOODS_MIN, SHOP_ITEMS, SURVEY_COST, SURVEY_REVEAL_COUNT } from '../data/economy'
 import { INGREDIENTS } from '../data/ingredients'
+import { recruitChance, joinChance } from './day'
 import { newWallet } from './finance'
 import { DEFAULT_MIX, goodsKey, ingredientLock, sanitize } from './mixing'
 import {
   ALL_GOODS,
+  backpack,
+  consumeBuffs,
+  dayModifiers,
+  itemReady,
+  useItem,
   TASTE_KEYS,
   buyEquipment,
   buyGoods,
@@ -33,7 +39,7 @@ function seeded(seed: number) {
   }
 }
 
-const empty = (stock: ShopState['stock']): ShopState => ({ unlocked: [], items: {}, equipment: {}, stock, survey: {} })
+const empty = (stock: ShopState['stock']): ShopState => ({ unlocked: [], items: {}, buffs: [], equipment: {}, stock, survey: {} })
 
 describe('素材上架', () => {
   it('每天 5–7 樣，且都已達等級、沒有重複', () => {
@@ -205,5 +211,64 @@ describe('付費市調', () => {
   })
   it('住宅區的客群都有權重', () => {
     expect(districtSegments('residential').length).toBe(CUSTOMER_SEGMENTS.length)
+  })
+})
+
+describe('道具資料', () => {
+  it('約 15 種、id 不重複、涵蓋各類型', () => {
+    expect(SHOP_ITEMS.length).toBeGreaterThanOrEqual(14)
+    expect(new Set(SHOP_ITEMS.map((i) => i.id)).size).toBe(SHOP_ITEMS.length)
+    for (const c of ['boost', 'rest', 'cure', 'attract', 'permanent'] as const) expect(SHOP_ITEMS.some((i) => i.category === c)).toBe(true)
+  })
+  it('永久道具少數、價格高、罕見、有持有上限', () => {
+    const perm = SHOP_ITEMS.filter((i) => i.kind === 'permanent')
+    const temp = SHOP_ITEMS.filter((i) => i.kind === 'temporary')
+    expect(perm.length).toBeLessThanOrEqual(5)
+    expect(Math.min(...perm.map((i) => i.price))).toBeGreaterThan(Math.max(...temp.map((i) => i.price)))
+    for (const i of perm) {
+      expect(i.maxOwned).toBeGreaterThan(0)
+      expect(i.appearP ?? 1).toBeLessThan(0.2)
+    }
+  })
+})
+
+describe('背包與使用', () => {
+  const base = empty({ day: 1, goods: [], items: [] })
+  it('暫時道具使用後扣 1 個、記為待生效；開店時消耗', () => {
+    const sh = { ...base, items: { flyer_pack: 2 } }
+    const r = useItem(sh, 'flyer_pack')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.shop.items.flyer_pack).toBe(1)
+    expect(r.shop.buffs).toEqual(['flyer_pack'])
+    expect(dayModifiers(r.shop).recruitBonus).toBeCloseTo(0.05)
+    expect(dayModifiers(consumeBuffs(r.shop)).recruitBonus).toBe(0)
+    expect(backpack(r.shop).map((b) => b.item.id)).toEqual(['flyer_pack'])
+  })
+  it('沒持有、永久道具、員工相關（尚未接上）都不能使用，且不扣數量', () => {
+    expect(useItem(base, 'flyer_pack').ok).toBe(false)
+    expect(useItem({ ...base, items: { lucky_cat: 1 } }, 'lucky_cat').ok).toBe(false)
+    const sh = { ...base, items: { energy_drink: 1 } }
+    expect(itemReady(SHOP_ITEMS.find((i) => i.id === 'energy_drink')!)).toBe(false)
+    expect(useItem(sh, 'energy_drink').ok).toBe(false)
+    expect(sh.items.energy_drink).toBe(1)
+  })
+  it('永久道具持有就生效，疊加；超過上限不能再買', () => {
+    const sh = { ...base, items: { lucky_cat: 2, silver_bell: 1 } }
+    const m = dayModifiers(sh)
+    expect(m.joinBonus).toBeCloseTo(0.04)
+    expect(m.recruitBonus).toBeCloseTo(0.03)
+    const full = empty({ day: 1, goods: [], items: ['lucky_cat'] })
+    const r = buyItem(newWallet(99999), { ...full, items: { lucky_cat: 3 } }, 3, 'lucky_cat')
+    expect(r.ok).toBe(false)
+  })
+  it('加成確實影響招攬與排隊機率；沒有加成時與原本相同', () => {
+    expect(recruitChance(10, 20, 0, 0.1)).toBeGreaterThan(recruitChance(10, 20))
+    expect(joinChance(100, 0.05)).toBeGreaterThan(joinChance(100))
+    expect(dayModifiers(base)).toEqual({ recruitBonus: 0, joinBonus: 0, trafficMult: 1 })
+  })
+  it('人流加成可疊加', () => {
+    const m = dayModifiers({ ...base, buffs: ['street_banner', 'street_banner'] })
+    expect(m.trafficMult).toBeCloseTo(1.21)
   })
 })

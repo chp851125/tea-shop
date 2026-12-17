@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import MixingPage from './components/MixingPage'
 import PriceListPage from './components/PriceListPage'
 import RecipeBookPage from './components/RecipeBookPage'
+import BackpackPage from './components/BackpackPage'
 import ShopPage from './components/ShopPage'
 import StatsPage from './components/StatsPage'
 import StreetPage from './components/StreetPage'
@@ -11,11 +12,11 @@ import { newWallet, settleWallet, type Wallet } from './game/finance'
 import { createDrink, recordRating, removeDrink, renameDrink, setListed, setPrice, type Drink } from './game/drinks'
 import type { MixState } from './game/mixing'
 import { appendRecord, currentMonthRevenue, levelProgress, type DayRecord } from './game/report'
-import { newShop, rollStock, unlockedSet, type ShopState } from './game/shop'
+import { consumeBuffs, dayModifiers, newShop, rollStock, unlockedSet, type ShopState } from './game/shop'
 import type { RecipeBook } from './game/tasting'
 import './App.css'
 
-type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats' | 'shop'
+type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats' | 'shop' | 'backpack'
 
 /** 破產後「重新開始」＝整個遊戲狀態換新（以 key 重新掛載）。 */
 export default function App() {
@@ -41,6 +42,7 @@ function Game({ onRestart }: { onRestart: () => void }) {
   const [wallet, setWallet] = useState<Wallet>(() => newWallet(START_CASH))
   const [shop, setShop] = useState<ShopState>(() => newShop(1, Math.random))
   const unlocked = useMemo(() => unlockedSet(shop), [shop])
+  const modifiers = useMemo(() => dayModifiers(shop), [shop])
   const nextId = useRef(1)
 
   const saveDrink = (name: string, price: number, mix: MixState) => {
@@ -77,6 +79,9 @@ function Game({ onRestart }: { onRestart: () => void }) {
         <button className={page === 'shop' ? 'on' : ''} onClick={() => setPage('shop')}>
           商店
         </button>
+        <button className={page === 'backpack' ? 'on' : ''} onClick={() => setPage('backpack')}>
+          背包
+        </button>
         <button className={page === 'stats' ? 'on' : ''} onClick={() => setPage('stats')}>
           統計
         </button>
@@ -94,6 +99,8 @@ function Game({ onRestart }: { onRestart: () => void }) {
           history={history}
           progress={progress}
           wallet={wallet}
+          modifiers={modifiers}
+          onShopOpen={() => setShop(consumeBuffs)}
           onRestart={onRestart}
           onDayFinished={applyDayOrders}
         />
@@ -135,6 +142,7 @@ function Game({ onRestart }: { onRestart: () => void }) {
           }}
         />
       )}
+      {page === 'backpack' && <BackpackPage shop={shop} onChange={setShop} />}
       {page === 'book' && <RecipeBookPage book={book} />}
       {page === 'stats' && <StatsPage history={history} level={level} progress={progress} />}
     </>

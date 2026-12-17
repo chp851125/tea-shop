@@ -4,6 +4,7 @@ import {
   EQUIPMENT,
   SHOP_GOODS_MAX,
   SHOP_GOODS_MIN,
+  READY_EFFECTS,
   SHOP_ITEMS,
   SHOP_ITEM_APPEAR_P,
   SURVEY_COST,
@@ -47,6 +48,8 @@ export interface ShopState {
   /** 設備目前階數（沒列出 = 1） */
   equipment: Record<string, number>
   stock: ShopStock
+  /** 已在背包使用、等下次開店生效的暫時道具（id 可重複；開店時消耗） */
+  buffs: string[]
   /** 市調已揭露的客群喜好（客群 id → 已揭露的項目） */
   survey: Record<string, TasteKey[]>
 }
@@ -90,12 +93,12 @@ export function rollStock(day: number, level: number, unlocked: readonly string[
   const candidates = ALL_GOODS.filter((g) => g.level <= level && !owned.has(g.key))
   const want = SHOP_GOODS_MIN + Math.floor(rng() * (SHOP_GOODS_MAX - SHOP_GOODS_MIN + 1))
   const goods = candidates.length <= want ? candidates : shuffle(candidates, rng).slice(0, want)
-  const items = SHOP_ITEMS.filter((i) => i.level <= level && rng() < SHOP_ITEM_APPEAR_P)
+  const items = SHOP_ITEMS.filter((i) => i.level <= level && rng() < (i.appearP ?? SHOP_ITEM_APPEAR_P))
   return { day, goods: goods.map((g) => g.key), items: items.map((i) => i.id) }
 }
 
 export function newShop(level: number, rng: Rng): ShopState {
-  return { unlocked: [], items: {}, equipment: {}, stock: rollStock(1, level, [], rng), survey: {} }
+  return { unlocked: [], items: {}, buffs: [], equipment: {}, stock: rollStock(1, level, [], rng), survey: {} }
 }
 
 /** 今天商店實際陳列的素材：排除買過的，也排除超過目前等級的。 */
@@ -125,6 +128,7 @@ export function buyGoods(wallet: Wallet, shop: ShopState, level: number, key: st
 export function buyItem(wallet: Wallet, shop: ShopState, level: number, id: string): ShopResult {
   const it = ITEM_BY_ID.get(id)
   if (!it || !visibleItems(shop, level).some((v) => v.id === id)) return fail('這項道具今天沒有上架')
+  if (it.maxOwned !== undefined && (shop.items[id] ?? 0) >= it.maxOwned) return fail(`「${it.name}」最多持有 ${it.maxOwned} 個`)
   const paid = pay(wallet, it.price)
   if (!paid) return fail('現金不足')
   return {
@@ -133,6 +137,68 @@ export function buyItem(wallet: Wallet, shop: ShopState, level: number, id: stri
     shop: { ...shop, items: { ...shop.items, [id]: (shop.items[id] ?? 0) + 1 } },
     message: `已購買「${it.name}」`,
   }
+}
+
+// ---------- 背包與道具效果 ----------
+
+export function itemById(id: string): ShopItem | undefined {
+  return ITEM_BY_ID.get(id)
+}
+
+/** 背包裡的道具（持有數量 > 0），依商店清單順序。 */
+export function backpack(shop: ShopState): { item: ShopItem; count: number }[] {
+  return SHOP_ITEMS.flatMap((item) => {
+    const count = shop.items[item.id] ?? 0
+    return count > 0 ? [{ item, count }] : []
+  })
+}
+
+/** 這項道具的效果是否已全部接上遊戲規則（員工、清潔度、評分相關的還沒）。 */
+export function itemReady(item: ShopItem): boolean {
+  return item.effects.every((e) => READY_EFFECTS.has(e.type))
+}
+
+/** 在背包使用暫時道具：扣 1 個，記為待生效，下次開店時消耗。回傳 error 代表不能用。 */
+export function useItem(shop: ShopState, id: string): { ok: true; shop: ShopState; message: string } | { ok: false; error: string } {
+  const it = ITEM_BY_ID.get(id)
+  if (!it) return { ok: false, error: '沒有這項道具' }
+  if (it.kind === 'permanent') return { ok: false, error: '永久道具持有就生效，不用使用' }
+  if ((shop.items[id] ?? 0) < 1) return { ok: false, error: '背包裡沒有這項道具' }
+  if (!itemReady(it)) return { ok: false, error: '需要員工或維護系統完成後才能使用' }
+  return {
+    ok: true,
+    shop: { ...shop, items: { ...shop.items, [id]: shop.items[id] - 1 }, buffs: [...shop.buffs, id] },
+    message: `已使用「${it.name}」，下次開店生效`,
+  }
+}
+
+export interface DayModifiers {
+  recruitBonus: number
+  joinBonus: number
+  trafficMult: number
+}
+
+/** 彙整永久道具（持有數 × 效果）與待生效的暫時道具，轉成營業用的加成。 */
+export function dayModifiers(shop: ShopState): DayModifiers {
+  const m: DayModifiers = { recruitBonus: 0, joinBonus: 0, trafficMult: 1 }
+  const apply = (item: ShopItem, n: number) => {
+    for (const e of item.effects) {
+      if (e.type === 'recruit') m.recruitBonus += e.amount * n
+      else if (e.type === 'join') m.joinBonus += e.amount * n
+      else if (e.type === 'traffic') m.trafficMult *= e.mult ** n
+    }
+  }
+  for (const item of SHOP_ITEMS) if (item.kind === 'permanent') apply(item, shop.items[item.id] ?? 0)
+  for (const id of shop.buffs) {
+    const it = ITEM_BY_ID.get(id)
+    if (it) apply(it, 1)
+  }
+  return m
+}
+
+/** 開店時消耗待生效的暫時道具。 */
+export function consumeBuffs(shop: ShopState): ShopState {
+  return shop.buffs.length === 0 ? shop : { ...shop, buffs: [] }
 }
 
 export function equipmentTier(shop: ShopState, id: string): number {

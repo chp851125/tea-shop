@@ -20,10 +20,43 @@ export const GRACE_DAYS = 3
 /** 每天上架素材的數量：下限～上限之間隨機（候選不足時全列） */
 export const SHOP_GOODS_MIN = 5
 export const SHOP_GOODS_MAX = 7
-/** 每項道具每天出現的機率 */
-export const SHOP_ITEM_APPEAR_P = 0.45
+/** 道具每天出現的機率（沒指定 appearP 的道具用這個） */
+export const SHOP_ITEM_APPEAR_P = 0.3
 
 // ---------- 道具 ----------
+
+/** 員工能力（員工系統做好後生效） */
+export type StaffStat = 'dexterity' | 'strength' | 'intelligence' | 'charm' | 'eloquence' | 'affinity'
+
+/**
+ * 道具效果。每種效果是資料，不含邏輯；是否已接上由 READY_EFFECTS 決定。
+ * 尚未接上的效果（員工、清潔度、評分相關）先保留介面，道具可買、可存背包，但暫時不能使用。
+ */
+export type ItemEffect =
+  | { type: 'recruit'; amount: number } // 招攬成功率 +amount
+  | { type: 'traffic'; mult: number } // 路人與專程客人流倍率
+  | { type: 'join'; amount: number } // 路人自己排隊的機率 +amount
+  | { type: 'stat'; stats: Partial<Record<StaffStat, number>> } // 全體員工能力暫時 +n（當天）
+  | { type: 'fatigue'; amount: number; target: 'one' | 'all' } // 消除疲勞（0–100 的疲勞值）
+  | { type: 'cure'; target: 'one' | 'all' } // 治好生病
+  | { type: 'fatigueRate'; mult: number } // 疲勞累積速度倍率
+  | { type: 'iceTemp'; amount: number } // 冰飲溫度分 +amount
+  | { type: 'cleanliness'; amount: number } // 清潔度 +amount
+  | { type: 'stability'; amount: number } // 飲料口味穩定度 +amount
+
+/** 目前已經接上遊戲規則的效果；其餘的要等員工、維護、設備系統完成。 */
+export const READY_EFFECTS: ReadonlySet<ItemEffect['type']> = new Set(['recruit', 'traffic', 'join'])
+
+export type ItemCategory = 'boost' | 'rest' | 'cure' | 'attract' | 'store' | 'permanent'
+
+export const ITEM_CATEGORY_LABEL: Readonly<Record<ItemCategory, string>> = {
+  boost: '暫時提升',
+  rest: '消除疲勞',
+  cure: '治病',
+  attract: '招客',
+  store: '店面',
+  permanent: '永久',
+}
 
 export interface ShopItem {
   id: string
@@ -31,21 +64,41 @@ export interface ShopItem {
   /** 所需店鋪等級 */
   level: number
   price: number
-  /** temporary：用掉就沒了；permanent：買了永久生效（仍可重複購買疊加，上限由效果系統決定） */
+  /** temporary：在背包使用，下次開店生效並消耗；permanent：持有就永久生效，不用使用 */
   kind: 'temporary' | 'permanent'
-  /** 效果說明（效果本身在員工、設備系統完成後接上，目前只記錄持有數量） */
+  category: ItemCategory
+  /** 效果說明（顯示用） */
   effect: string
+  effects: readonly ItemEffect[]
+  /** 每天出現機率；沒寫就用 SHOP_ITEM_APPEAR_P。永久道具比較罕見 */
+  appearP?: number
+  /** 持有上限（永久道具疊加的上限） */
+  maxOwned?: number
 }
 
 export const SHOP_ITEMS: readonly ShopItem[] = [
-  { id: 'energy_drink', name: '提神飲', level: 1, price: 60, kind: 'temporary', effect: '消除一位員工的疲勞' },
-  { id: 'herbal_patch', name: '薄荷貼布', level: 1, price: 40, kind: 'temporary', effect: '今天營業時，員工疲勞累積變慢' },
-  { id: 'flyer_pack', name: '宣傳單加印', level: 1, price: 80, kind: 'temporary', effect: '今天的招攬成功率小幅提高' },
-  { id: 'ice_pack', name: '保冰袋', level: 2, price: 120, kind: 'temporary', effect: '今天冰飲的溫度分提高' },
-  { id: 'clean_kit', name: '清潔組', level: 2, price: 100, kind: 'temporary', effect: '提高一次清潔度' },
-  { id: 'recipe_notes', name: '調味筆記', level: 2, price: 600, kind: 'permanent', effect: '永久小幅提高飲料口味穩定度' },
-  { id: 'lucky_cat', name: '招財貓', level: 3, price: 900, kind: 'permanent', effect: '永久小幅提高路人排隊意願' },
-  { id: 'soft_apron', name: '舒適圍裙', level: 3, price: 700, kind: 'permanent', effect: '永久讓員工疲勞累積變慢' },
+  // 消除疲勞
+  { id: 'energy_drink', name: '提神飲', level: 1, price: 60, kind: 'temporary', category: 'rest', effect: '消除一位員工的疲勞', effects: [{ type: 'fatigue', amount: 100, target: 'one' }] },
+  { id: 'spa_ticket', name: '泡腳券', level: 3, price: 320, kind: 'temporary', category: 'rest', effect: '全體員工疲勞減少 50', effects: [{ type: 'fatigue', amount: 50, target: 'all' }] },
+  // 治病
+  { id: 'herbal_tea', name: '青草茶', level: 1, price: 70, kind: 'temporary', category: 'cure', effect: '治好一位員工的小病（感冒、喉嚨痛）', effects: [{ type: 'cure', target: 'one' }] },
+  { id: 'care_kit', name: '護理包', level: 3, price: 220, kind: 'temporary', category: 'cure', effect: '治好全體員工的病，並減少 20 疲勞', effects: [{ type: 'cure', target: 'all' }, { type: 'fatigue', amount: 20, target: 'all' }] },
+  // 暫時提升能力
+  { id: 'herbal_patch', name: '薄荷貼布', level: 1, price: 40, kind: 'temporary', category: 'boost', effect: '今天營業時，員工疲勞累積變慢（七成）', effects: [{ type: 'fatigueRate', mult: 0.7 }] },
+  { id: 'focus_tea', name: '醒腦茶包', level: 2, price: 90, kind: 'temporary', category: 'boost', effect: '今天全體員工靈巧、智力 +2', effects: [{ type: 'stat', stats: { dexterity: 2, intelligence: 2 } }] },
+  { id: 'charm_balm', name: '亮澤護唇膏', level: 2, price: 110, kind: 'temporary', category: 'boost', effect: '今天全體員工魅力、親和 +2', effects: [{ type: 'stat', stats: { charm: 2, affinity: 2 } }] },
+  { id: 'ice_pack', name: '保冰袋', level: 2, price: 120, kind: 'temporary', category: 'boost', effect: '今天冰飲的溫度分提高', effects: [{ type: 'iceTemp', amount: 1.5 }] },
+  // 招客
+  { id: 'flyer_pack', name: '宣傳單加印', level: 1, price: 80, kind: 'temporary', category: 'attract', effect: '今天的招攬成功率 +5%', effects: [{ type: 'recruit', amount: 0.05 }] },
+  { id: 'street_banner', name: '路口旗幟', level: 2, price: 130, kind: 'temporary', category: 'attract', effect: '今天路人與專程客人流 +10%', effects: [{ type: 'traffic', mult: 1.1 }] },
+  { id: 'sample_tray', name: '試吃拼盤', level: 3, price: 200, kind: 'temporary', category: 'attract', effect: '今天的招攬成功率 +10%、路人自己排隊的機率 +3%', effects: [{ type: 'recruit', amount: 0.1 }, { type: 'join', amount: 0.03 }] },
+  // 店面
+  { id: 'clean_kit', name: '清潔組', level: 2, price: 100, kind: 'temporary', category: 'store', effect: '提高一次清潔度（+15）', effects: [{ type: 'cleanliness', amount: 15 }] },
+  // 永久（價格高、罕見、有持有上限）
+  { id: 'recipe_notes', name: '調味筆記', level: 2, price: 600, kind: 'permanent', category: 'permanent', effect: '永久小幅提高飲料口味穩定度', effects: [{ type: 'stability', amount: 0.3 }], appearP: 0.15, maxOwned: 3 },
+  { id: 'lucky_cat', name: '招財貓', level: 3, price: 900, kind: 'permanent', category: 'permanent', effect: '永久提高路人排隊意願（每隻 +2%）', effects: [{ type: 'join', amount: 0.02 }], appearP: 0.12, maxOwned: 3 },
+  { id: 'soft_apron', name: '舒適圍裙', level: 3, price: 700, kind: 'permanent', category: 'permanent', effect: '永久讓員工疲勞累積變慢（九成）', effects: [{ type: 'fatigueRate', mult: 0.9 }], appearP: 0.12, maxOwned: 1 },
+  { id: 'silver_bell', name: '銀鈴門簾', level: 4, price: 2800, kind: 'permanent', category: 'permanent', effect: '永久提高招攬成功率（每個 +3%）', effects: [{ type: 'recruit', amount: 0.03 }], appearP: 0.08, maxOwned: 2 },
 ]
 
 // ---------- 設備 ----------
