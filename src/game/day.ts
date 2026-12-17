@@ -88,6 +88,17 @@ export interface DayConfig {
   tasteNoise?: number
   tasteBonus?: number
   leakChance?: number
+  /** 行銷：售價倍率（打折、半價）。只改當天售價，價目表不變 */
+  priceMult?: number
+  /** 行銷：客人把原價看得更貴的比例（常打折的副作用；只影響價格分，不改實際售價） */
+  priceBias?: number
+  /** 行銷：各客群出現權重倍率（沒列出為 1） */
+  segmentBoost?: Readonly<Record<string, number>>
+  /** 行銷：熟客上門機率倍率、熟客喝膩累積倍率 */
+  regularMult?: number
+  boredMult?: number
+  /** 行銷與維護：客人耐心倍率 */
+  patienceMult?: number
 }
 
 export interface Customer {
@@ -254,11 +265,11 @@ function poisson(lambda: number, rng: Rng): number {
 }
 
 /** 依地區與時段抽出客群。 */
-export function pickSegment(d: District, hour: number, rng: Rng): CustomerSegment {
+export function pickSegment(d: District, hour: number, rng: Rng, boosts?: Readonly<Record<string, number>>): CustomerSegment {
   const weights = CUSTOMER_SEGMENTS.map((s) => {
     const base = d.segmentWeights[s.id] ?? 0
     const boost = d.segmentHourBoosts[s.id]?.find((b) => hour >= b.from && hour < b.to)?.mult ?? 1
-    return base * boost
+    return base * boost * (boosts?.[s.id] ?? 1)
   })
   let r = rng() * weights.reduce((a, b) => a + b, 0)
   for (let i = 0; i < weights.length; i++) {
@@ -268,10 +279,10 @@ export function pickSegment(d: District, hour: number, rng: Rng): CustomerSegmen
   return CUSTOMER_SEGMENTS[CUSTOMER_SEGMENTS.length - 1]
 }
 
-function patienceOf(reputation: number, regular: boolean, rng: Rng): number {
+function patienceOf(reputation: number, regular: boolean, rng: Rng, mult = 1): number {
   const base = PATIENCE_BASE_SEC + reputation * PATIENCE_PER_REP
   const jitter = 1 + (rng() * 2 - 1) * PATIENCE_JITTER
-  return base * jitter * (regular ? REGULAR_PATIENCE_MULT : 1)
+  return base * jitter * (regular ? REGULAR_PATIENCE_MULT : 1) * mult
 }
 
 function makeCustomer(s: DayState, segment: CustomerSegment, source: Customer['source'], rng: Rng, regular?: Regular): Customer {
@@ -282,7 +293,7 @@ function makeCustomer(s: DayState, segment: CustomerSegment, source: Customer['s
     name: segment.name,
     gender: regular ? regular.gender : taster.gender,
     prefs: regular ? regular.prefs : taster.prefs,
-    patience: patienceOf(s.config.reputation, regular !== undefined, rng),
+    patience: patienceOf(s.config.reputation, regular !== undefined, rng, s.config.patienceMult),
     arrivedAt: s.now,
     source,
     regularId: regular?.id,
@@ -291,13 +302,18 @@ function makeCustomer(s: DayState, segment: CustomerSegment, source: Customer['s
 
 // ---------- 開店 ----------
 
+function scalePrices(drinks: readonly Drink[], mult: number): readonly Drink[] {
+  return mult === 1 ? drinks : drinks.map((d) => ({ ...d, price: Math.max(1, Math.round(d.price * mult)) }))
+}
+
 export function startDay(config: DayConfig, rng: Rng): DayState {
   const district = DISTRICTS[config.districtId]
   const weightSum = hourWeightSum(district)
   const state: DayState = {
     config,
     district,
-    menu: buildMenu(config.drinks, config.level, config.month),
+    // 打折類行銷只改當天的售價（價目表與結算寫回的飲料不變）
+    menu: buildMenu(scalePrices(config.drinks, config.priceMult ?? 1), config.level, config.month),
     now: 0,
     endSec: (CLOSE_HOUR - OPEN_HOUR) * 3600,
     nextCustomerId: 1,
@@ -317,7 +333,7 @@ export function startDay(config: DayConfig, rng: Rng): DayState {
   if (district.hasRegulars) {
     const weather = WEATHER_DEST[config.weather]
     for (const r of state.regulars) {
-      const p = REGULAR_VISIT_BASE * (0.6 + 0.4 * (r.satisfaction / 10)) * weather
+      const p = Math.min(1, REGULAR_VISIT_BASE * (0.6 + 0.4 * (r.satisfaction / 10)) * weather * (config.regularMult ?? 1))
       if (rng() < p) state.scheduled.push({ at: scheduleTime(district, weightSum, rng), regularId: r.id })
     }
     state.scheduled.sort((a, b) => a.at - b.at)
@@ -369,7 +385,7 @@ export function tick(s: DayState, rng: Rng): DayState {
     const n = poisson(passerRate(cfg, d, hour) * TICK_SEC, rng)
     for (let i = 0; i < n; i++) {
       s.stats.passersby++
-      const c = makeCustomer(s, pickSegment(d, hour, rng), 'walk', rng)
+      const c = makeCustomer(s, pickSegment(d, hour, rng, cfg.segmentBoost), 'walk', rng)
       if (rng() < joinChance(cfg.fame, cfg.joinBonus)) {
         s.stats.joinedWalk++
         s.queue.push(c)
@@ -381,7 +397,7 @@ export function tick(s: DayState, rng: Rng): DayState {
     const m = poisson(destRate(cfg, d, hour, s.hourWeightSum) * TICK_SEC, rng)
     for (let i = 0; i < m; i++) {
       s.stats.joinedFame++
-      s.queue.push(makeCustomer(s, pickSegment(d, hour, rng), 'fame', rng))
+      s.queue.push(makeCustomer(s, pickSegment(d, hour, rng, cfg.segmentBoost), 'fame', rng))
     }
     // 熟客
     while (s.scheduled.length > 0 && s.scheduled[0].at <= s.now) {
@@ -441,7 +457,15 @@ function serve(s: DayState, c: Customer, hour: number, rng: Rng): number {
   }
   const noise = cfg.tasteNoise ?? 0
   const appraisals = options.map((m) =>
-    appraise(m, c.segmentId, c.prefs, feel, regular?.bored[m.drink.id] ?? 0, undefined, (cfg.tasteBonus ?? 0) + (noise > 0 ? (rng() * 2 - 1) * noise : 0)),
+    appraise(
+      m,
+      c.segmentId,
+      c.prefs,
+      feel,
+      regular?.bored[m.drink.id] ?? 0,
+      m.drink.price * (1 + (cfg.priceBias ?? 0)),
+      (cfg.tasteBonus ?? 0) + (noise > 0 ? (rng() * 2 - 1) * noise : 0),
+    ),
   )
   const idx = chooseIndex(appraisals.map((a) => a.overall), rng)!
   const entry = options[idx]
@@ -479,7 +503,7 @@ function serve(s: DayState, c: Customer, hour: number, rng: Rng): number {
 
   if (regular) {
     regular.visits++
-    regular.bored[entry.drink.id] = (regular.bored[entry.drink.id] ?? 0) + 1
+    regular.bored[entry.drink.id] = (regular.bored[entry.drink.id] ?? 0) + (cfg.boredMult ?? 1)
     regular.satisfaction = regular.satisfaction * (1 - REGULAR_SATISFACTION_WEIGHT) + a.overall * REGULAR_SATISFACTION_WEIGHT
     regular.unhappy = a.overall < REGULAR_CHURN_SCORE
   } else if (s.district.hasRegulars) {

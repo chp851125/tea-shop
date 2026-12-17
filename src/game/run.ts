@@ -8,6 +8,7 @@ import { newWallet, type Wallet } from './finance'
 import type { Regular } from './day'
 import type { DayRecord } from './report'
 import { newShop, type ShopState } from './shop'
+import { newPlan, START_CLEANLINESS, type Plan } from './marketing'
 import { rollWeather } from './weather'
 import type { Rng } from './scoring'
 
@@ -38,6 +39,10 @@ export interface GameData {
   history: DayRecord[]
   wallet: Wallet
   shop: ShopState
+  /** 清潔度 0–100 */
+  cleanliness: number
+  /** 行銷與維護的設定（每天沿用） */
+  plan: Plan
 }
 
 export function cleanShopName(name: string): string {
@@ -75,6 +80,8 @@ export function newGame(config: RunConfig, rng: Rng): GameData {
     history: [],
     wallet: newWallet(START_CASH),
     shop: newShop(1, rng),
+    cleanliness: START_CLEANLINESS,
+    plan: newPlan(),
   }
 }
 

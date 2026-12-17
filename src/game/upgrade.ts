@@ -23,10 +23,10 @@ import { dayModifiers, type ShopState } from './shop'
 
 // ---------- 知名度、口碑 ----------
 
-/** 打烊後的新知名度：賣出杯數帶來成長，每天自然衰減（不低於開局值）。 */
-export function nextFame(fame: number, r: Pick<DayRecord, 'cups'>): number {
+/** 打烊後的新知名度：賣出杯數與行銷（bonus）帶來成長，每天自然衰減（不低於開局值）。 */
+export function nextFame(fame: number, r: Pick<DayRecord, 'cups'>, bonus = 0): number {
   const decayed = Math.max(START_FAME, fame * (1 - FAME_DECAY_RATE))
-  return decayed + r.cups * FAME_PER_CUP * Math.max(0, 1 - fame / FAME_SOFT_CAP)
+  return decayed + (r.cups * FAME_PER_CUP + bonus) * Math.max(0, 1 - fame / FAME_SOFT_CAP)
 }
 
 /** 打烊後的新口碑：朝「平均評價 × 10 − 流失率懲罰」靠近；沒賣出時不變。限 0–100。 */

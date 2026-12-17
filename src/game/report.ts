@@ -33,6 +33,8 @@ export interface DayRecord {
   /** 當日薪水、租金，與淨利（毛利 − 薪水 − 租金） */
   salary: number
   rent: number
+  /** 行銷與維護費（開店時已扣現金；舊存檔沒有這欄 = 0），淨利已扣除 */
+  promo?: number
   net: number
   /** 毛利率 0–1；沒營收為 0 */
   margin: number
@@ -72,6 +74,7 @@ export function buildDayRecord(s: DayState, meta: DayMeta, fees: DailyFees = { s
     profit: revenue - cost,
     salary: fees.salary,
     rent: fees.rent,
+    promo: fees.promo ?? 0,
     net: netProfit(revenue, cost, fees),
     margin: revenue > 0 ? (revenue - cost) / revenue : 0,
     averageScore: cups > 0 ? scoreSum / cups : 0,

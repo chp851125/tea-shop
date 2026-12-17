@@ -18,7 +18,7 @@ export function ProgressBars({ progress }: { progress: LevelProgress }) {
           </span>
           <span className="dr-prog-num">
             {i.key === 'monthRevenue' ? `${money(i.current)} / ${money(i.target)}` : `${Math.round(i.current)} / ${i.target}`}
-            {i.done === null ? '（清潔度系統尚未做，暫不計）' : i.done ? ' ✓' : ''}
+            {i.done ? ' ✓' : ''}
           </span>
         </div>
       ))}
@@ -57,6 +57,7 @@ export default function DailyReport({ record: r, progress, level, leftAtClose, w
       <div className="dr-grid four">
         <div><b>−{money(r.salary)}</b>薪水</div>
         <div><b>−{money(r.rent)}</b>租金</div>
+        <div><b>−{money(r.promo ?? 0)}</b>行銷維護</div>
         <div><b className={r.net < 0 ? 'neg' : ''}>{money(r.net)}</b>今日淨利</div>
         <div><b className={wallet.cash < 0 ? 'neg' : ''}>{money(wallet.cash)}</b>目前現金</div>
       </div>
