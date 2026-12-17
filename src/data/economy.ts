@@ -6,9 +6,7 @@ import type { DistrictId } from './districts'
 /** 每日租金（依地區；商業區日後會比較高） */
 export const DAILY_RENT: Readonly<Record<DistrictId, number>> = { residential: 50 }
 
-/** 開局三個崗位各 1 人，每人每日薪水；員工系統（開發順序 6）做好後改由員工資料決定 */
-export const STARTER_STAFF_COUNT = 3
-export const STARTER_WAGE = 20
+/** 開局三個基本員工（資料在 data/staff.ts 的 STARTERS）；每日薪水由在職員工的日薪加總 */
 
 // ---------- 破產 ----------
 
@@ -44,8 +42,11 @@ export type ItemEffect =
   | { type: 'cleanliness'; amount: number } // 清潔度 +amount
   | { type: 'stability'; amount: number } // 飲料口味穩定度 +amount
 
-/** 目前已經接上遊戲規則的效果；其餘的要等員工、維護、設備系統完成。 */
-export const READY_EFFECTS: ReadonlySet<ItemEffect['type']> = new Set(['recruit', 'traffic', 'join'])
+/** 目前已經接上遊戲規則的效果；其餘的要等維護、設備系統完成。 */
+export const READY_EFFECTS: ReadonlySet<ItemEffect['type']> = new Set(['recruit', 'traffic', 'join', 'stat', 'fatigue', 'cure', 'fatigueRate'])
+
+/** 在背包立刻對員工生效的效果（不經「待生效」）：消除疲勞、治病。 */
+export const STAFF_NOW_EFFECTS: ReadonlySet<ItemEffect['type']> = new Set(['fatigue', 'cure'])
 
 export type ItemCategory = 'boost' | 'rest' | 'cure' | 'attract' | 'store' | 'permanent'
 

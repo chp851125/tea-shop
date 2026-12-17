@@ -12,15 +12,17 @@ import type { Drink, DrinkCategory } from '../game/drinks'
 import { buildMenu } from '../game/order'
 import { buildDayRecord, type DayRecord, type LevelProgress } from '../game/report'
 import { rollWeather } from '../game/weather'
+import type { HiredStaff } from '../game/interview'
+import type { PostId } from '../data/staff'
 import DailyReport from './DailyReport'
 import './StreetPage.css'
 
 const WEATHER_ICON: Record<Weather, string> = { sunny: '☀️', cloudy: '☁️', rainy: '🌧️' }
 const SEGMENT_NAME = new Map(CUSTOMER_SEGMENTS.map((s) => [s.id, s.name]))
-const STAFF = [
-  { label: '點單配料', x: 76, color: '#e9a23b' },
-  { label: '搖杯調味', x: 86, color: '#5aa0d6' },
-  { label: '封裝收銀', x: 95, color: '#7bbf6a' },
+const STAFF: { post: PostId; label: string; x: number; color: string }[] = [
+  { post: 'order', label: '點單配料', x: 76, color: '#e9a23b' },
+  { post: 'shake', label: '搖杯調味', x: 86, color: '#5aa0d6' },
+  { post: 'pack', label: '封裝收銀', x: 95, color: '#7bbf6a' },
 ]
 /** 買完離開的客人在街景停留（營業秒） */
 const EXIT_SEC = 300
@@ -87,11 +89,15 @@ interface Props {
   /** 遊戲已結束（破產或期限到）；打烊後的按鈕改為「查看結果」 */
   ended: boolean
   onShowEnd: () => void
+  /** 在職員工（算薪水用）、今天各崗位上班的人名（街景顯示）、開店前的提醒（缺人、過勞） */
+  staff: readonly HiredStaff[]
+  crewNames: Record<PostId, string[]>
+  staffWarnings: string[]
   /** 打烊時回報當天所有訂單與結算紀錄，讓外層寫進飲料評價與歷史 */
   onDayFinished: (orders: readonly Order[], record: Omit<DayRecord, 'dayIndex' | 'monthIndex'>) => void
 }
 
-export default function StreetPage({ active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, modifiers, trend, cleanliness, promoCost, onShopOpen, world, onWorld, onPhase, ended, onShowEnd, onDayFinished }: Props) {
+export default function StreetPage({ active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, modifiers, trend, cleanliness, promoCost, staff, crewNames, staffWarnings, onShopOpen, world, onWorld, onPhase, ended, onShowEnd, onDayFinished }: Props) {
   const [phase, setPhase] = useState<Phase>('before')
   const [userSpeed, setUserSpeed] = useState<Speed>('normal')
   const { date, weather, regulars, nextRegularId } = world
@@ -105,8 +111,8 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
   const keyRef = useRef(1)
   /** 今天開店時扣的行銷與維護費（打烊算淨利用） */
   const promoPaidRef = useRef(0)
-  const live = useRef({ active, phase, userSpeed, regulars, nextRegularId, date, weather, onDayFinished, onWorld })
-  live.current = { active, phase, userSpeed, regulars, nextRegularId, date, weather, onDayFinished, onWorld }
+  const live = useRef({ active, phase, userSpeed, regulars, nextRegularId, date, weather, onDayFinished, onWorld, staff })
+  live.current = { active, phase, userSpeed, regulars, nextRegularId, date, weather, onDayFinished, onWorld, staff }
   useEffect(() => onPhase(phase), [phase, onPhase])
 
   const addReaction = (x: number, y: number, emoji: string) => {
@@ -118,7 +124,7 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
     const res = finishDay(s, Math.random)
     const L = live.current
     L.onWorld({ regulars: res.regulars, nextRegularId: res.nextRegularId })
-    L.onDayFinished(s.orders, buildDayRecord(s, { month: s.config.month, day: L.date.day, weekday: L.date.weekday, weather: L.weather }, { ...dailyFees('residential'), promo: promoPaidRef.current }))
+    L.onDayFinished(s.orders, buildDayRecord(s, { month: s.config.month, day: L.date.day, weekday: L.date.weekday, weather: L.weather }, { ...dailyFees('residential', L.staff), promo: promoPaidRef.current }))
     setPhase('closed')
   }
 
@@ -204,7 +210,7 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
   const night = phase === 'open' && isNight(month, hour)
   const profitSoFar = s ? s.orders.reduce((a, o) => a + o.price - o.cost, 0) : 0
   const cash = wallet.cash + (phase === 'open' ? profitSoFar : 0)
-  const fees = dailyFees('residential')
+  const fees = dailyFees('residential', staff)
   const left = graceLeft(wallet)
   const canAffordPromo = promoCost <= 0 || wallet.cash >= promoCost
   const orderOf = (customerId: number) => s?.orders.find((o) => o.customerId === customerId)
@@ -254,7 +260,11 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
           {STAFF.map((st) => (
             <div key={st.label}>
               <div className="sc-staff" style={{ left: `${st.x}%`, top: '48%', background: st.color }} />
-              <div className="sc-label sc-tag" style={{ left: `${st.x}%`, top: '62%', transform: 'translateX(-50%)' }}>{st.label}</div>
+              <div className="sc-label sc-tag" style={{ left: `${st.x}%`, top: '62%', transform: 'translateX(-50%)' }}>
+                {st.label}
+                <br />
+                {crewNames[st.post].length > 0 ? crewNames[st.post].join('、') : '（缺人）'}
+              </div>
             </div>
           ))}
           <div className="sc-tag" style={{ left: '2%', top: '20%' }}>人行道（點路人招攬）</div>
@@ -399,6 +409,11 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
             今日預報：{WEATHER_ICON[weather]} {WEATHER_NAMES[weather]}｜目前可賣 {menu.length} 杯
             {menu.length === 0 && <span className="st-warn">（請先到「調配」存入飲料，並在「價目表」上架）</span>}
           </div>
+          {staffWarnings.map((w) => (
+            <div key={w} className="st-warn">
+              ⚠ {w}（到「員工」頁調整）
+            </div>
+          ))}
           <p>
             <button className="st-primary" disabled={menu.length === 0 || !canAffordPromo} onClick={openShop}>開店</button>
           </p>

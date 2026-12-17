@@ -21,3 +21,4 @@
 .shop-taste { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; text-align: center; font-size: 12px; }
 .shop-taste div { background: #f7efe2; border-radius: 6px; padding: 4px 2px; }
 .shop-taste b { display: block; font-size: 13px; margin-top: 2px; }
+.shop-targets { display: flex; flex-wrap: wrap; gap: 4px; }

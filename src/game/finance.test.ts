@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { GRACE_DAYS } from '../data/economy'
+import { starterStaff } from './interview'
 import { dailyFees, graceLeft, netProfit, newWallet, pay, settleWallet } from './finance'
 
 describe('每日費用與淨利', () => {
-  it('薪水 = 三個崗位各 1 人，淨利 = 營收 − 成本 − 薪水 − 租金', () => {
-    const fees = dailyFees('residential')
-    expect(fees.salary).toBeGreaterThan(0)
+  it('薪水 = 在職員工日薪合計（開局 3 位基本員工各 $20），淨利 = 營收 − 成本 − 薪水 − 租金', () => {
+    const fees = dailyFees('residential', starterStaff())
+    expect(fees.salary).toBe(60)
     expect(fees.rent).toBeGreaterThan(0)
     expect(netProfit(500, 120, fees)).toBe(500 - 120 - fees.salary - fees.rent)
   })

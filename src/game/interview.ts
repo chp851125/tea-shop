@@ -1,5 +1,6 @@
 import { EMPLOYEES, FIT_WAGE_MULT, type Employee, type Fit } from '../data/employees'
 import { MAX_STAFF } from '../data/recruit'
+import { STARTERS, type PostId } from '../data/staff'
 
 // 招聘面試的規則。純函式，與 React 無關。
 
@@ -10,7 +11,35 @@ export interface HiredStaff {
   wage: number
   /** 錄取當天（已營業天數） */
   hiredDay: number
+  /** 崗位；null = 替補（有人缺席時才上場） */
+  post: PostId | null
+  /** 熟練等級（1 起算）與目前等級的經驗值 */
+  level: number
+  exp: number
+  /** 疲勞 0–100 */
+  fatigue: number
+  /** 還要休息幾天（0 = 沒生病；生病時不能上班） */
+  sickDays: number
+  /** 下一個營業日排休（打烊後自動取消） */
+  off: boolean
 }
+
+/** 新錄取的員工：1 級、不累、沒生病，先當替補。 */
+export function newHired(id: string, wage: number, day: number, post: PostId | null = null): HiredStaff {
+  return { id, wage, hiredDay: day, post, level: 1, exp: 0, fatigue: 0, sickDays: 0, off: false }
+}
+
+const STARTER_IDS = new Set(STARTERS.map((s) => s.id))
+/** 開局的基本員工（不是應徵來的，不佔員工名額、不能解僱）。 */
+export const isStarter = (id: string): boolean => STARTER_IDS.has(id)
+
+/** 開局的 3 位基本員工，各在自己的崗位上。 */
+export function starterStaff(): HiredStaff[] {
+  return STARTERS.map((s) => newHired(s.id, s.wage, 0, s.post))
+}
+
+/** 應徵來的員工人數（不含基本員工）；名額上限比的是這個數字。 */
+export const hiredCount = (staff: readonly HiredStaff[]): number => staff.filter((s) => !isStarter(s.id)).length
 
 const BY_ID = new Map(EMPLOYEES.map((e) => [e.id, e]))
 export const employeeById = (id: string): Employee | undefined => BY_ID.get(id)
@@ -56,13 +85,14 @@ export type HireResult = { ok: true; staff: HiredStaff[] } | { ok: false; error:
 export function hire(staff: readonly HiredStaff[], employeeId: string, wage: number, day: number): HireResult {
   if (!BY_ID.has(employeeId)) return { ok: false, error: '找不到這位應徵者' }
   if (staff.some((s) => s.id === employeeId)) return { ok: false, error: '這位已經在職了' }
-  if (staff.length >= MAX_STAFF) return { ok: false, error: `員工名額已滿（最多 ${MAX_STAFF} 位），請先解僱一位` }
+  if (hiredCount(staff) >= MAX_STAFF) return { ok: false, error: `員工名額已滿（最多 ${MAX_STAFF} 位），請先解僱一位` }
   if (!Number.isInteger(wage) || wage < 1) return { ok: false, error: '薪水不正確' }
-  return { ok: true, staff: [...staff, { id: employeeId, wage, hiredDay: day }] }
+  return { ok: true, staff: [...staff, newHired(employeeId, wage, day)] }
 }
 
-/** 解僱；不在職的 id 原樣回傳。 */
+/** 解僱；不在職的 id 原樣回傳，基本員工不能解僱。 */
 export function fire(staff: readonly HiredStaff[], employeeId: string): HiredStaff[] {
+  if (isStarter(employeeId)) return [...staff]
   return staff.filter((s) => s.id !== employeeId)
 }
 
