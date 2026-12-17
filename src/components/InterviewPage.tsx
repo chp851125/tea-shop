@@ -8,6 +8,8 @@ import {
   employeeById,
   fire,
   hire,
+  hiredCount,
+  isStarter,
   totalStaffWage,
   wageAfter,
   type HiredStaff,
@@ -69,7 +71,8 @@ export default function InterviewPage({ staff, day, onChange }: Props) {
   const [firing, setFiring] = useState<string | undefined>()
 
   const applicants = availableApplicants(staff)
-  const full = staff.length >= MAX_STAFF
+  const hired = staff.filter((h) => !isStarter(h.id))
+  const full = hiredCount(staff) >= MAX_STAFF
 
   const resultOf = (e: Employee): InterviewResult | undefined => {
     const p = progress[e.id]
@@ -92,7 +95,7 @@ export default function InterviewPage({ staff, day, onChange }: Props) {
       <h1>招聘</h1>
       <p className="dim">
         所有人選都可以直接面試。每位只能從 3 個問題挑 1 個問；有些人會反問你，回答合不合他的期望，會影響他要求的薪水。
-        員工名額 {staff.length}／{MAX_STAFF}，目前在職日薪合計 ${totalStaffWage(staff)}（員工崗位系統完成前，薪水尚未計入每日支出，員工也還沒有實際效果）。
+        員工名額 {hired.length}／{MAX_STAFF}（開局的 3 位基本員工不佔名額），全店在職日薪合計 ${totalStaffWage(staff)}，每天開店結算時扣除，生病、排休、替補都照付。錄取後到「員工」頁安排崗位。
       </p>
       {msg && <div className={msg.ok ? 'iv-msg ok' : 'iv-msg bad'}>{msg.text}</div>}
 
@@ -182,11 +185,11 @@ export default function InterviewPage({ staff, day, onChange }: Props) {
       )}
 
       <h2>在職員工</h2>
-      {staff.length === 0 ? (
+      {hired.length === 0 ? (
         <p className="dim">還沒有錄取任何員工。</p>
       ) : (
         <div className="iv-grid">
-          {staff.map((h) => {
+          {hired.map((h) => {
             const e = employeeById(h.id)
             if (!e) return null
             return (

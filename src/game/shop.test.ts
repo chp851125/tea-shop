@@ -245,11 +245,14 @@ describe('背包與使用', () => {
     expect(dayModifiers(consumeBuffs(r.shop)).recruitBonus).toBe(0)
     expect(backpack(r.shop).map((b) => b.item.id)).toEqual(['flyer_pack'])
   })
-  it('沒持有、永久道具、員工相關（尚未接上）都不能使用，且不扣數量', () => {
+  it('沒持有、永久道具、尚未接上的（維護相關）、要對員工使用的，都不能用「待生效」使用，且不扣數量', () => {
     expect(useItem(base, 'flyer_pack').ok).toBe(false)
     expect(useItem({ ...base, items: { lucky_cat: 1 } }, 'lucky_cat').ok).toBe(false)
-    const sh = { ...base, items: { energy_drink: 1 } }
-    expect(itemReady(SHOP_ITEMS.find((i) => i.id === 'energy_drink')!)).toBe(false)
+    const sh = { ...base, items: { energy_drink: 1, ice_pack: 1 } }
+    expect(itemReady(SHOP_ITEMS.find((i) => i.id === 'ice_pack')!)).toBe(false)
+    expect(useItem(sh, 'ice_pack').ok).toBe(false)
+    // 提神飲已接上員工系統，但要在背包選員工後立刻生效，不走待生效
+    expect(itemReady(SHOP_ITEMS.find((i) => i.id === 'energy_drink')!)).toBe(true)
     expect(useItem(sh, 'energy_drink').ok).toBe(false)
     expect(sh.items.energy_drink).toBe(1)
   })

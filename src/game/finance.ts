@@ -1,5 +1,6 @@
 import type { DistrictId } from '../data/districts'
-import { DAILY_RENT, GRACE_DAYS, STARTER_STAFF_COUNT, STARTER_WAGE } from '../data/economy'
+import { DAILY_RENT, GRACE_DAYS } from '../data/economy'
+import { totalStaffWage, type HiredStaff } from './interview'
 
 // 金錢：每日結算與破產判定。純函式、可序列化。
 
@@ -21,9 +22,9 @@ export function newWallet(cash: number): Wallet {
   return { cash, debtDays: 0, bankrupt: false }
 }
 
-/** 當日固定支出。員工系統做好前，薪水 = 三個崗位各 1 人。 */
-export function dailyFees(districtId: DistrictId): DailyFees {
-  return { salary: STARTER_STAFF_COUNT * STARTER_WAGE, rent: DAILY_RENT[districtId] }
+/** 當日固定支出。薪水 = 在職員工（含基本員工）的日薪合計，生病、排休、替補都照付。 */
+export function dailyFees(districtId: DistrictId, staff: readonly HiredStaff[]): DailyFees {
+  return { salary: totalStaffWage(staff), rent: DAILY_RENT[districtId] }
 }
 
 /** 淨利 = 營收 − 原料成本 − 薪水 − 租金 − 行銷與維護費。 */

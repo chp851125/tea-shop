@@ -5,6 +5,7 @@ import {
   SHOP_GOODS_MAX,
   SHOP_GOODS_MIN,
   READY_EFFECTS,
+  STAFF_NOW_EFFECTS,
   SHOP_ITEMS,
   SHOP_ITEM_APPEAR_P,
   SURVEY_COST,
@@ -164,7 +165,8 @@ export function useItem(shop: ShopState, id: string): { ok: true; shop: ShopStat
   if (!it) return { ok: false, error: '沒有這項道具' }
   if (it.kind === 'permanent') return { ok: false, error: '永久道具持有就生效，不用使用' }
   if ((shop.items[id] ?? 0) < 1) return { ok: false, error: '背包裡沒有這項道具' }
-  if (!itemReady(it)) return { ok: false, error: '需要員工或維護系統完成後才能使用' }
+  if (it.effects.some((e) => STAFF_NOW_EFFECTS.has(e.type))) return { ok: false, error: '請在背包選擇員工後使用' }
+  if (!itemReady(it)) return { ok: false, error: '需要維護系統完成後才能使用' }
   return {
     ok: true,
     shop: { ...shop, items: { ...shop.items, [id]: shop.items[id] - 1 }, buffs: [...shop.buffs, id] },

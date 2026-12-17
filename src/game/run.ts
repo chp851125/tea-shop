@@ -13,7 +13,7 @@ import { rollWeather } from './weather'
 import { newTrend, type TrendState } from './trends'
 import type { Signature } from './signature'
 import type { Rng } from './scoring'
-import type { HiredStaff } from './interview'
+import { starterStaff, type HiredStaff } from './interview'
 
 // 一局遊戲的狀態（可序列化）、開局、結束判定。與 React 無關。
 
@@ -50,7 +50,7 @@ export interface GameData {
   trend: TrendState
   /** 招牌飲料；沒指定為 null */
   signature: Signature | null
-  /** 已錄取的員工 */
+  /** 在職員工：開局的 3 位基本員工，加上錄取的人 */
   staff: HiredStaff[]
 }
 
@@ -93,7 +93,7 @@ export function newGame(config: RunConfig, rng: Rng): GameData {
     plan: newPlan(),
     trend: newTrend(),
     signature: null,
-    staff: [],
+    staff: starterStaff(),
   }
 }
 

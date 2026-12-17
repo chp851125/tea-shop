@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EMPLOYEES, FIT_WAGE_MULT } from '../data/employees'
 import { MAX_STAFF } from '../data/recruit'
-import { answerCounter, availableApplicants, askQuestion, fire, hire, totalStaffWage, wageAfter } from './interview'
+import { answerCounter, availableApplicants, askQuestion, fire, hire, hiredCount, newHired, starterStaff, totalStaffWage, wageAfter } from './interview'
 import { newGame } from './run'
 import { parseSave, toSave } from './save'
 
@@ -47,16 +47,22 @@ describe('面試與薪水', () => {
 
 describe('錄取與解僱', () => {
   it('錄取、重複錄取、名額已滿', () => {
-    let staff = [] as ReturnType<typeof fire>
+    let staff = starterStaff()
     for (let i = 0; i < MAX_STAFF; i++) {
       const r = hire(staff, EMPLOYEES[i].id, 20 + i, 1)
       expect(r.ok).toBe(true)
       if (r.ok) staff = r.staff
     }
-    expect(totalStaffWage(staff)).toBe(Array.from({ length: MAX_STAFF }, (_, i) => 20 + i).reduce((a, b) => a + b))
+    expect(totalStaffWage(staff)).toBe(60 + Array.from({ length: MAX_STAFF }, (_, i) => 20 + i).reduce((a, b) => a + b))
+    expect(hiredCount(staff)).toBe(MAX_STAFF)
     expect(hire(staff, EMPLOYEES[0].id, 20, 1).ok).toBe(false)
     expect(hire(staff, EMPLOYEES[MAX_STAFF].id, 20, 1).ok).toBe(false)
     expect(hire([], 'nobody', 20, 1).ok).toBe(false)
+  })
+  it('基本員工不佔名額、不能解僱', () => {
+    const staff = starterStaff()
+    expect(hiredCount(staff)).toBe(0)
+    expect(fire(staff, 'starter_order')).toEqual(staff)
   })
   it('解僱後名額空出', () => {
     const r = hire([], EMPLOYEES[0].id, 20, 1)
@@ -69,10 +75,10 @@ describe('錄取與解僱', () => {
 describe('存檔', () => {
   const base = () => toSave(newGame({ shopName: 'x', startMonth: 1, term: 'year' }, Math.random), 1)
   it('員工名冊可存取；舊存檔沒有欄位視為空', () => {
-    const staff = [{ id: EMPLOYEES[0].id, wage: 25, hiredDay: 2 }]
+    const staff = [...starterStaff(), newHired(EMPLOYEES[0].id, 25, 2, 'shake')]
     expect(parseSave(JSON.parse(JSON.stringify({ ...base(), staff })))?.staff).toEqual(staff)
     const { staff: _s, ...old } = base()
-    expect(parseSave(old)?.staff).toEqual([])
+    expect(parseSave(old)?.staff).toEqual(starterStaff())
   })
   it('壞資料不通過', () => {
     const id = EMPLOYEES[0].id
@@ -80,5 +86,7 @@ describe('存檔', () => {
     expect(parseSave({ ...base(), staff: [{ id, wage: 0, hiredDay: 0 }] })).toBeUndefined()
     expect(parseSave({ ...base(), staff: [{ id, wage: 20, hiredDay: 0 }, { id, wage: 20, hiredDay: 0 }] })).toBeUndefined()
     expect(parseSave({ ...base(), staff: 'x' })).toBeUndefined()
+    expect(parseSave({ ...base(), staff: [{ ...newHired(id, 20, 0), fatigue: 101 }] })).toBeUndefined()
+    expect(parseSave({ ...base(), staff: [{ ...newHired(id, 20, 0), post: 'boss' }] })).toBeUndefined()
   })
 })

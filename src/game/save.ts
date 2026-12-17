@@ -10,7 +10,9 @@ import type { GameData } from './run'
 import { newTrend } from './trends'
 import { TREND_CATEGORY_LEVEL } from '../data/trends'
 import { MAX_STAFF } from '../data/recruit'
-import { employeeById } from './interview'
+import { POSTS, STAFF_MAX_LEVEL, STARTERS, FATIGUE_MAX, type PostId } from '../data/staff'
+import { hiredCount, newHired, starterStaff, type HiredStaff } from './interview'
+import { expToNext, profileOf } from './staff'
 
 // 存檔：5 個存檔格放在同一個 localStorage key（SAVE_KEY）。
 // 只有玩家按「儲存」才會寫入；讀到壞資料一律當作「損毀」處理，不丟例外。
@@ -119,15 +121,36 @@ function validSignature(s: unknown, drinks: readonly { id: string }[]): boolean 
   return isObj(s) && isStr(s.drinkId) && drinks.some((d) => d.id === s.drinkId) && isNum(s.cups) && s.cups >= 0
 }
 
-function validStaff(list: unknown): boolean {
-  if (!Array.isArray(list) || list.length > MAX_STAFF) return false
+/**
+ * 員工名冊：驗證並補齊欄位。回傳 undefined 代表壞資料。
+ * 舊存檔的員工沒有崗位與狀態欄位：補成替補、1 級、不累；沒有基本員工的舊存檔補上開局的 3 位。
+ */
+function parseStaff(list: unknown): HiredStaff[] | undefined {
+  if (!Array.isArray(list)) return undefined
   const ids = new Set<string>()
+  const out: HiredStaff[] = []
   for (const h of list) {
-    if (!isObj(h) || !isStr(h.id) || !employeeById(h.id) || ids.has(h.id)) return false
-    if (!isInt(h.wage, 1, 1e6) || !isInt(h.hiredDay, 0, 1e6)) return false
+    if (!isObj(h) || !isStr(h.id) || !profileOf(h.id) || ids.has(h.id)) return undefined
+    if (!isInt(h.wage, 1, 1e6) || !isInt(h.hiredDay, 0, 1e6)) return undefined
+    const post = h.post === undefined ? (STARTERS.find((s) => s.id === h.id)?.post ?? null) : h.post
+    if (post !== null && !POSTS.includes(post as PostId)) return undefined
+    const level = h.level === undefined ? 1 : h.level
+    if (!isInt(level, 1, STAFF_MAX_LEVEL)) return undefined
+    const exp = h.exp === undefined ? 0 : h.exp
+    const need = expToNext(level)
+    if (!isNum(exp) || exp < 0 || (need !== null ? exp >= need : exp !== 0)) return undefined
+    const fatigue = h.fatigue === undefined ? 0 : h.fatigue
+    if (!isNum(fatigue) || fatigue < 0 || fatigue > FATIGUE_MAX) return undefined
+    const sickDays = h.sickDays === undefined ? 0 : h.sickDays
+    if (!isInt(sickDays, 0, 99)) return undefined
+    const off = h.off === undefined ? false : h.off
+    if (typeof off !== 'boolean') return undefined
     ids.add(h.id)
+    out.push({ ...newHired(h.id, h.wage as number, h.hiredDay as number, post as PostId | null), level, exp, fatigue, sickDays, off })
   }
-  return true
+  if (hiredCount(out) > MAX_STAFF) return undefined
+  const missing = starterStaff().filter((s) => !ids.has(s.id))
+  return [...missing, ...out]
 }
 
 /** 驗證一個存檔格的內容；通過回傳 SaveData，否則 undefined（不丟例外）。 */
@@ -159,9 +182,9 @@ export function parseSave(raw: unknown): SaveData | undefined {
   // 流行風潮、招牌也是後來加的欄位：舊存檔沒有就用開局值
   const trend = raw.trend === undefined ? newTrend() : raw.trend
   const signature = raw.signature === undefined ? null : raw.signature
-  // 員工名冊也是後來加的欄位：舊存檔沒有就是空的
-  const staff = raw.staff === undefined ? [] : raw.staff
-  if (!validStaff(staff)) return undefined
+  // 員工名冊也是後來加的欄位：舊存檔沒有就只有開局的基本員工
+  const staff = parseStaff(raw.staff === undefined ? [] : raw.staff)
+  if (!staff) return undefined
   if (!validTrend(trend) || !validSignature(signature, raw.drinks as { id: string }[])) return undefined
   return { ...raw, fame, reputation, cleanliness, plan, trend, signature, staff } as unknown as SaveData
 }

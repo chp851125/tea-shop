@@ -18,6 +18,7 @@ import { maxIngredients } from './mixing'
 import type { DayConfig } from './day'
 import { levelProgress, type DayRecord } from './report'
 import { dayModifiers, type ShopState } from './shop'
+import { NEUTRAL_CREW, type CrewMods } from './staff'
 
 // 店鋪升級與設備效果：全是與 React 無關的純函式。
 
@@ -69,15 +70,17 @@ export function levelUnlocks(level: number): UnlockGroup[] {
     '設備可升級',
     EQUIPMENT.flatMap((e) => e.tiers.flatMap((t, i) => (i > 0 && t.level === level ? [`${e.name} 第 ${i + 1} 階`] : []))),
   )
-  add('員工名額（員工系統開放後生效）', [...(LEVEL_STAFF_UNLOCK[level] ?? [])])
+  add('員工崗位名額', [...(LEVEL_STAFF_UNLOCK[level] ?? [])])
   return groups
 }
 
 // ---------- 設備效果 ----------
 
 export interface EquipmentEffects {
-  /** 出一杯的秒數 */
+  /** 出一杯的秒數（員工都是基本員工時） */
   serviceSec: number
+  /** 出一杯的四段秒數：點單、搖杯、封膜、結帳 */
+  steps: { order: number; shake: number; seal: number; checkout: number }
   /** 口味分的隨機浮動幅度（±分） */
   tasteNoise: number
   /** 口味分加成（口感） */
@@ -97,10 +100,15 @@ export function equipmentEffects(equipment: Readonly<Record<string, number>>): E
   const t = (id: string) => equipment[id] ?? 1
   const E = EQUIPMENT_EFFECTS
   const S = SERVICE_STEPS
-  const serviceSec =
-    S.order + S.shake * at(E.shaker.shakeMult, t('shaker')) + S.seal * at(E.sealer.sealMult, t('sealer')) + S.checkout * at(E.register.checkoutMult, t('register'))
+  const steps = {
+    order: S.order,
+    shake: S.shake * at(E.shaker.shakeMult, t('shaker')),
+    seal: S.seal * at(E.sealer.sealMult, t('sealer')),
+    checkout: S.checkout * at(E.register.checkoutMult, t('register')),
+  }
   return {
-    serviceSec,
+    serviceSec: steps.order + steps.shake + steps.seal + steps.checkout,
+    steps,
     tasteNoise: at(E.mixer.tasteNoise, t('mixer')),
     tasteBonus: at(E.shaker.tasteBonus, t('shaker')),
     leakChance: at(E.sealer.leakChance, t('sealer')),
@@ -132,17 +140,20 @@ export function equipmentTierText(id: string, tier: number): string {
 /** 營業時套用的加成：道具（永久＋待生效）與設備效果合併。 */
 export type OperatingMods = Required<Pick<DayConfig, 'recruitBonus' | 'joinBonus' | 'trafficMult' | 'serviceSec' | 'charm' | 'tasteNoise' | 'tasteBonus' | 'leakChance'>>
 
-export function operatingMods(shop: ShopState): OperatingMods {
+/** 員工（今天的排班）與設備、道具合併。沒給員工效果時，等於開局的基本員工。 */
+export function operatingMods(shop: ShopState, crew: CrewMods = NEUTRAL_CREW): OperatingMods {
   const m = dayModifiers(shop)
   const e = equipmentEffects(shop.equipment)
+  const sp = crew.postSpeed
   return {
     recruitBonus: m.recruitBonus,
     joinBonus: m.joinBonus + e.joinBonus,
     trafficMult: m.trafficMult,
-    serviceSec: e.serviceSec,
-    charm: e.charm,
-    tasteNoise: e.tasteNoise,
+    // 點單、搖杯、封裝收銀三個崗位各自除以速度；封膜與結帳都歸封裝收銀
+    serviceSec: e.steps.order / sp.order + e.steps.shake / sp.shake + (e.steps.seal + e.steps.checkout) / sp.pack,
+    charm: e.charm + crew.charm,
+    tasteNoise: e.tasteNoise * crew.noiseMult,
     tasteBonus: e.tasteBonus,
-    leakChance: e.leakChance,
+    leakChance: Math.min(1, e.leakChance * crew.leakMult),
   }
 }

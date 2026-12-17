@@ -24,7 +24,10 @@ import { pay } from './game/finance'
 import { consumeBuffs, rollStock, unlockedSet, type ShopState } from './game/shop'
 import { checkLevelUp, nextFame, nextReputation, operatingMods } from './game/upgrade'
 import InterviewPage from './components/InterviewPage'
-import type { HiredStaff } from './game/interview'
+import StaffPage from './components/StaffPage'
+import { hiredCount, type HiredStaff } from './game/interview'
+import { crewMods, nameOf, planDuty, settleStaffDay, staffBuffs, staffWarnings, type Duty } from './game/staff'
+import { POSTS, type PostId } from './data/staff'
 import UpgradeDialog from './components/UpgradeDialog'
 import type { RecipeBook } from './game/tasting'
 import { advanceTrend, trendMessage, trendPhase, type TrendState } from './game/trends'
@@ -34,7 +37,7 @@ import { TREND_NAMES } from './data/trends'
 import './App.css'
 import './components/Title.css'
 
-type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats' | 'shop' | 'backpack' | 'marketing' | 'interview'
+type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats' | 'shop' | 'backpack' | 'marketing' | 'interview' | 'staff'
 
 type Screen = { kind: 'title' } | { kind: 'game'; data: GameData; id: number }
 
@@ -113,7 +116,14 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const [phase, setPhase] = useState<Phase>('before')
   const unlocked = useMemo(() => unlockedSet(shop), [shop])
   const effects = useMemo(() => planEffects(plan, 'residential'), [plan])
-  const modifiers = useMemo(() => mergeMods(operatingMods(shop), effects), [shop, effects])
+  // 今天的排班與員工帶來的效果（出杯速度、品質、招客）；開店時定案，打烊時依這份結算疲勞與經驗
+  const buffs = useMemo(() => staffBuffs(shop), [shop])
+  const duty = useMemo(() => planDuty(staff, level, buffs), [staff, level, buffs])
+  const crew = useMemo(() => crewMods(staff, duty, buffs), [staff, duty, buffs])
+  const dutyToday = useRef<{ duty: Duty; fatigueRate: number } | null>(null)
+  const crewNames = useMemo(() => Object.fromEntries(POSTS.map((p) => [p, duty.posts[p].map(nameOf)])) as Record<PostId, string[]>, [duty])
+  const warnings = useMemo(() => staffWarnings(staff, duty), [staff, duty])
+  const modifiers = useMemo(() => mergeMods(operatingMods(shop, crew), effects), [shop, crew, effects])
   const nextId = useRef(initial.nextDrinkId)
 
   // 結束判定與結束畫面
@@ -213,6 +223,12 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
       setLevel(up)
       setUpgraded(up)
     }
+    // 員工：上班的人累積疲勞與經驗、可能過勞生病；沒上班的人恢復。排休只管一天
+    const today = dutyToday.current ?? { duty, fatigueRate: buffs.fatigueRate }
+    const settled = settleStaffDay(staff, today.duty, { cups: orders.length, fatigueRate: today.fatigueRate }, Math.random)
+    setStaff(settled.staff)
+    pushNotices(settled.events)
+    dutyToday.current = null
     // 換日：推進流行風潮（預告、開始、結束都通知）
     const tr = advanceTrend(trend, newHistory.length, up ?? level, Math.random)
     setTrend(tr.state)
@@ -254,7 +270,10 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
           行銷維護
         </button>
         <button className={page === 'interview' ? 'on' : ''} onClick={() => setPage('interview')}>
-          招聘（{staff.length}）
+          招聘（{hiredCount(staff)}）
+        </button>
+        <button className={page === 'staff' ? 'on' : ''} onClick={() => setPage('staff')}>
+          員工（{staff.length}）
         </button>
         <button className={page === 'shop' ? 'on' : ''} onClick={() => setPage('shop')}>
           商店
@@ -303,7 +322,11 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
           trend={phaseOfTrend.kind === 'running' ? phaseOfTrend.trend.category : undefined}
           cleanliness={cleanliness}
           promoCost={planCost(plan)}
+          staff={staff}
+          crewNames={crewNames}
+          staffWarnings={warnings}
           onShopOpen={(promoCost) => {
+            dutyToday.current = { duty, fatigueRate: buffs.fatigueRate }
             setShop(consumeBuffs)
             if (promoCost > 0) setWallet((w) => pay(w, promoCost) ?? w)
           }}
@@ -363,7 +386,8 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
       <div hidden={page !== 'interview'}>
         <InterviewPage staff={staff} day={day} onChange={setStaff} />
       </div>
-      {page === 'backpack' && <BackpackPage shop={shop} onChange={setShop} />}
+      {page === 'staff' && <StaffPage staff={staff} level={level} shop={shop} locked={phase !== 'before'} onChange={setStaff} />}
+      {page === 'backpack' && <BackpackPage shop={shop} staff={staff} onChange={setShop} onStaffChange={setStaff} />}
       {page === 'book' && <RecipeBookPage book={book} />}
       {page === 'stats' && <StatsPage history={history} level={level} progress={progress} />}
       {savePanel && (
