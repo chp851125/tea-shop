@@ -1,0 +1,100 @@
+import { START_CASH } from '../data/business'
+import { DEFAULT_SHOP_NAME, SHOP_NAME_MAX, TERMS, type TermId } from '../data/run'
+import type { Weather } from '../data/weather'
+import { MAX_LEVEL } from '../data/levels'
+import { DAYS_IN_MONTH } from './calendar'
+import type { Drink } from './drinks'
+import { newWallet, type Wallet } from './finance'
+import type { Regular } from './day'
+import type { DayRecord } from './report'
+import { newShop, type ShopState } from './shop'
+import { rollWeather } from './weather'
+import type { Rng } from './scoring'
+
+// 一局遊戲的狀態（可序列化）、開局、結束判定。與 React 無關。
+
+export interface RunConfig {
+  shopName: string
+  /** 起始月份 1–12 */
+  startMonth: number
+  term: TermId
+}
+
+/** 一局遊戲的完整狀態。存檔 = 這份資料 + 版本號與存檔時間。 */
+export interface GameData {
+  config: RunConfig
+  level: number
+  month: number
+  date: { day: number; weekday: number }
+  weather: Weather
+  regulars: Regular[]
+  nextRegularId: number
+  /** 配方冊（已發現的經典配方 id） */
+  book: string[]
+  drinks: Drink[]
+  nextDrinkId: number
+  history: DayRecord[]
+  wallet: Wallet
+  shop: ShopState
+}
+
+export function cleanShopName(name: string): string {
+  return name.trim().slice(0, SHOP_NAME_MAX)
+}
+
+/** 店名檢查；合法回傳 undefined。 */
+export function shopNameError(name: string): string | undefined {
+  const n = name.trim()
+  if (n.length === 0) return '請替小店取個名字'
+  if (n.length > SHOP_NAME_MAX) return `店名最多 ${SHOP_NAME_MAX} 個字`
+  return undefined
+}
+
+export function defaultConfig(): RunConfig {
+  return { shopName: DEFAULT_SHOP_NAME, startMonth: 1, term: 'year' }
+}
+
+/** 開局：LV1、起始資金、從起始月份 1 日（星期一）開始。 */
+export function newGame(config: RunConfig, rng: Rng): GameData {
+  const cfg = { ...config, shopName: cleanShopName(config.shopName) }
+  return {
+    config: cfg,
+    level: 1,
+    month: cfg.startMonth,
+    date: { day: 1, weekday: 1 },
+    weather: rollWeather(cfg.startMonth, rng),
+    regulars: [],
+    nextRegularId: 1,
+    book: [],
+    drinks: [],
+    nextDrinkId: 1,
+    history: [],
+    wallet: newWallet(START_CASH),
+    shop: newShop(1, rng),
+  }
+}
+
+/** 經營期限的總天數（從起始月份 1 日起算整數個月，不計閏年）；無限回傳 null。 */
+export function deadlineDays(startMonth: number, term: TermId): number | null {
+  const months = TERMS.find((t) => t.id === term)?.months
+  if (months == null) return null
+  let days = 0
+  for (let i = 0; i < months; i++) days += DAYS_IN_MONTH[(startMonth - 1 + i) % 12]
+  return days
+}
+
+/** 還剩幾天（已營業的天數 = 歷史筆數）；無限回傳 null，最少 0。 */
+export function daysLeft(config: RunConfig, history: readonly DayRecord[]): number | null {
+  const total = deadlineDays(config.startMonth, config.term)
+  return total === null ? null : Math.max(0, total - history.length)
+}
+
+export type EndReason = 'bankrupt' | 'deadline'
+
+/** 結束判定：破產；或期限到了仍未達 LV5（已達 LV5 就不受期限限制）。 */
+export function endReason(g: Pick<GameData, 'config' | 'level' | 'history' | 'wallet'>): EndReason | undefined {
+  if (g.wallet.bankrupt) return 'bankrupt'
+  const left = daysLeft(g.config, g.history)
+  if (left === 0 && g.level < MAX_LEVEL) return 'deadline'
+  return undefined
+}

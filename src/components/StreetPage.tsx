@@ -47,7 +47,15 @@ interface Reaction {
   born: number
 }
 
-type Phase = 'before' | 'open' | 'closed'
+export type Phase = 'before' | 'open' | 'closed'
+
+/** 日期、天氣與熟客：由 App 持有（存檔要用），營業頁只負責推進。 */
+export interface World {
+  date: { day: number; weekday: number }
+  weather: Weather
+  regulars: Regular[]
+  nextRegularId: number
+}
 
 interface Props {
   /** 目前是否在營業畫面；其他頁面（調配、價目、配方冊、之後的商店）一律暫停 */
@@ -67,19 +75,21 @@ interface Props {
   modifiers: DayModifiers
   /** 開店時通知外層消耗待生效的暫時道具 */
   onShopOpen: () => void
-  /** 破產後按「重新開始」 */
-  onRestart: () => void
+  world: World
+  onWorld: (patch: Partial<World>) => void
+  /** 營業階段改變時通知外層（只有開店前才能存檔） */
+  onPhase: (phase: Phase) => void
+  /** 遊戲已結束（破產或期限到）；打烊後的按鈕改為「查看結果」 */
+  ended: boolean
+  onShowEnd: () => void
   /** 打烊時回報當天所有訂單與結算紀錄，讓外層寫進飲料評價與歷史 */
   onDayFinished: (orders: readonly Order[], record: Omit<DayRecord, 'dayIndex' | 'monthIndex'>) => void
 }
 
-export default function StreetPage({ active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, modifiers, onShopOpen, onRestart, onDayFinished }: Props) {
+export default function StreetPage({ active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, modifiers, onShopOpen, world, onWorld, onPhase, ended, onShowEnd, onDayFinished }: Props) {
   const [phase, setPhase] = useState<Phase>('before')
   const [userSpeed, setUserSpeed] = useState<Speed>('normal')
-  const [date, setDate] = useState({ day: 1, weekday: 1 })
-  const [weather, setWeather] = useState<Weather>(() => rollWeather(month, Math.random))
-  const [regulars, setRegulars] = useState<Regular[]>([])
-  const [nextRegularId, setNextRegularId] = useState(1)
+  const { date, weather, regulars, nextRegularId } = world
   const [selected, setSelected] = useState<number | null>(null)
   const [, redraw] = useReducer((n: number) => n + 1, 0)
 
@@ -88,8 +98,9 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
   const reactionsRef = useRef<Reaction[]>([])
   const leaveSeenRef = useRef(0)
   const keyRef = useRef(1)
-  const live = useRef({ active, phase, userSpeed, regulars, nextRegularId, date, weather, onDayFinished })
-  live.current = { active, phase, userSpeed, regulars, nextRegularId, date, weather, onDayFinished }
+  const live = useRef({ active, phase, userSpeed, regulars, nextRegularId, date, weather, onDayFinished, onWorld })
+  live.current = { active, phase, userSpeed, regulars, nextRegularId, date, weather, onDayFinished, onWorld }
+  useEffect(() => onPhase(phase), [phase, onPhase])
 
   const addReaction = (x: number, y: number, emoji: string) => {
     reactionsRef.current.push({ key: keyRef.current++, x, y, emoji, born: performance.now() })
@@ -98,9 +109,8 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
   const closeDay = (s: DayState) => {
     live.current.phase = 'closed' // 避免下一幀在重繪前又結算一次
     const res = finishDay(s, Math.random)
-    setRegulars(res.regulars)
-    setNextRegularId(res.nextRegularId)
     const L = live.current
+    L.onWorld({ regulars: res.regulars, nextRegularId: res.nextRegularId })
     L.onDayFinished(s.orders, buildDayRecord(s, { month: s.config.month, day: L.date.day, weekday: L.date.weekday, weather: L.weather }, dailyFees('residential')))
     setPhase('closed')
   }
@@ -165,8 +175,7 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
   const nextDay = () => {
     const d = nextDate({ month, day: date.day, weekday: date.weekday })
     if (d.month !== month) onMonthChange(d.month)
-    setDate({ day: d.day, weekday: d.weekday })
-    setWeather(rollWeather(d.month, Math.random))
+    onWorld({ date: { day: d.day, weekday: d.weekday }, weather: rollWeather(d.month, Math.random) })
     dayRef.current = null
     setSelected(null)
     setPhase('before')
@@ -400,8 +409,8 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
             <DailyReport record={history[history.length - 1]} progress={progress} level={level} leftAtClose={s.stats.leftAtClose} wallet={wallet} />
           )}
           <p>
-            {wallet.bankrupt ? (
-              <button className="st-primary" onClick={onRestart}>重新開始</button>
+            {ended ? (
+              <button className="st-primary" onClick={onShowEnd}>查看結果</button>
             ) : (
               <button className="st-primary" onClick={nextDay}>進入隔天</button>
             )}
