@@ -33,9 +33,10 @@ import {
 } from '../data/business'
 import { CUSTOMER_SEGMENTS, type CustomerSegment, type Gender, type TastePrefs } from '../data/customers'
 import { LEAK_PENALTY } from '../data/upgrade'
+import { TREND_CHOICE_MULT, TREND_TRAFFIC_MULT } from '../data/trends'
 import { DISTRICTS, type District, type DistrictId } from '../data/districts'
 import { WEATHER_DEST, WEATHER_TRAFFIC, type Weather } from '../data/weather'
-import { recordRating, type Drink } from './drinks'
+import { recordRating, type Drink, type DrinkCategory } from './drinks'
 import { appraise, buildMenu, buyProbability, chooseIndex, orderComment, type MenuEntry } from './order'
 import { makeTaster, type Rng } from './scoring'
 import { feelTemp } from './weather'
@@ -99,6 +100,8 @@ export interface DayConfig {
   boredMult?: number
   /** 行銷與維護：客人耐心倍率 */
   patienceMult?: number
+  /** 今天爆紅的飲料類別（流行風潮）：菜單有該類時人流變多，客人也更常挑該類 */
+  trend?: DrinkCategory
 }
 
 export interface Customer {
@@ -309,11 +312,14 @@ function scalePrices(drinks: readonly Drink[], mult: number): readonly Drink[] {
 export function startDay(config: DayConfig, rng: Rng): DayState {
   const district = DISTRICTS[config.districtId]
   const weightSum = hourWeightSum(district)
+  // 打折類行銷只改當天的售價（價目表與結算寫回的飲料不變）
+  const menu = buildMenu(scalePrices(config.drinks, config.priceMult ?? 1), config.level, config.month)
+  // 流行風潮：菜單有爆紅類別的飲料才有人潮加成
+  const trendOn = config.trend !== undefined && menu.some((m) => m.category === config.trend)
   const state: DayState = {
-    config,
+    config: trendOn ? { ...config, trafficMult: (config.trafficMult ?? 1) * TREND_TRAFFIC_MULT } : config,
     district,
-    // 打折類行銷只改當天的售價（價目表與結算寫回的飲料不變）
-    menu: buildMenu(scalePrices(config.drinks, config.priceMult ?? 1), config.level, config.month),
+    menu,
     now: 0,
     endSec: (CLOSE_HOUR - OPEN_HOUR) * 3600,
     nextCustomerId: 1,
@@ -467,7 +473,11 @@ function serve(s: DayState, c: Customer, hour: number, rng: Rng): number {
       (cfg.tasteBonus ?? 0) + (noise > 0 ? (rng() * 2 - 1) * noise : 0),
     ),
   )
-  const idx = chooseIndex(appraisals.map((a) => a.overall), rng)!
+  const idx = chooseIndex(
+    appraisals.map((a) => a.overall),
+    rng,
+    cfg.trend ? options.map((m) => (m.category === cfg.trend ? TREND_CHOICE_MULT : 1)) : undefined,
+  )!
   const entry = options[idx]
   const a0 = appraisals[idx]
   if (rng() >= buyProbability(a0)) {

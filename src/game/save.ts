@@ -7,6 +7,8 @@ import { WEATHER_NAMES } from '../data/weather'
 import { MAINTENANCE, MARKETING, MAX_MARKETING, START_CLEANLINESS } from '../data/marketing'
 import type { Plan } from './marketing'
 import type { GameData } from './run'
+import { newTrend } from './trends'
+import { TREND_CATEGORY_LEVEL } from '../data/trends'
 
 // 存檔：5 個存檔格放在同一個 localStorage key（SAVE_KEY）。
 // 只有玩家按「儲存」才會寫入；讀到壞資料一律當作「損毀」處理，不丟例外。
@@ -103,6 +105,18 @@ function validPlan(p: unknown): p is Plan {
   )
 }
 
+function validTrend(t: unknown): boolean {
+  if (!isObj(t) || !isNum(t.quietUntil)) return false
+  if (t.active === null) return true
+  const a = t.active
+  return isObj(a) && isStr(a.category) && a.category in TREND_CATEGORY_LEVEL && isNum(a.startDay) && isNum(a.endDay) && a.endDay >= a.startDay
+}
+
+function validSignature(s: unknown, drinks: readonly { id: string }[]): boolean {
+  if (s === null) return true
+  return isObj(s) && isStr(s.drinkId) && drinks.some((d) => d.id === s.drinkId) && isNum(s.cups) && s.cups >= 0
+}
+
 /** 驗證一個存檔格的內容；通過回傳 SaveData，否則 undefined（不丟例外）。 */
 export function parseSave(raw: unknown): SaveData | undefined {
   if (!isObj(raw) || raw.version !== SAVE_VERSION || !isNum(raw.savedAt)) return undefined
@@ -129,7 +143,11 @@ export function parseSave(raw: unknown): SaveData | undefined {
   if (!isNum(cleanliness) || cleanliness < 0 || cleanliness > 100) return undefined
   const plan = raw.plan === undefined ? { marketing: [], maintenance: [], heat: {} } : raw.plan
   if (!validPlan(plan)) return undefined
-  return { ...raw, fame, reputation, cleanliness, plan } as unknown as SaveData
+  // 流行風潮、招牌也是後來加的欄位：舊存檔沒有就用開局值
+  const trend = raw.trend === undefined ? newTrend() : raw.trend
+  const signature = raw.signature === undefined ? null : raw.signature
+  if (!validTrend(trend) || !validSignature(signature, raw.drinks as { id: string }[])) return undefined
+  return { ...raw, fame, reputation, cleanliness, plan, trend, signature } as unknown as SaveData
 }
 
 // ---------- 讀寫 ----------

@@ -10,6 +10,8 @@ import type { DayRecord } from './report'
 import { newShop, type ShopState } from './shop'
 import { newPlan, START_CLEANLINESS, type Plan } from './marketing'
 import { rollWeather } from './weather'
+import { newTrend, type TrendState } from './trends'
+import type { Signature } from './signature'
 import type { Rng } from './scoring'
 
 // 一局遊戲的狀態（可序列化）、開局、結束判定。與 React 無關。
@@ -43,6 +45,10 @@ export interface GameData {
   cleanliness: number
   /** 行銷與維護的設定（每天沿用） */
   plan: Plan
+  /** 流行風潮（預告與進行中） */
+  trend: TrendState
+  /** 招牌飲料；沒指定為 null */
+  signature: Signature | null
 }
 
 export function cleanShopName(name: string): string {
@@ -82,6 +88,8 @@ export function newGame(config: RunConfig, rng: Rng): GameData {
     shop: newShop(1, rng),
     cleanliness: START_CLEANLINESS,
     plan: newPlan(),
+    trend: newTrend(),
+    signature: null,
   }
 }
 

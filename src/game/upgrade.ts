@@ -29,11 +29,11 @@ export function nextFame(fame: number, r: Pick<DayRecord, 'cups'>, bonus = 0): n
   return decayed + (r.cups * FAME_PER_CUP + bonus) * Math.max(0, 1 - fame / FAME_SOFT_CAP)
 }
 
-/** 打烊後的新口碑：朝「平均評價 × 10 − 流失率懲罰」靠近；沒賣出時不變。限 0–100。 */
-export function nextReputation(rep: number, r: Pick<DayRecord, 'cups' | 'averageScore' | 'visitors' | 'abandoned'>): number {
+/** 打烊後的新口碑：朝「平均評價 × 10 − 流失率懲罰 + 招牌加成（bonus）」靠近；沒賣出時不變。限 0–100。 */
+export function nextReputation(rep: number, r: Pick<DayRecord, 'cups' | 'averageScore' | 'visitors' | 'abandoned'>, bonus = 0): number {
   if (r.cups <= 0) return rep
   const lossRate = r.visitors > 0 ? Math.min(1, r.abandoned / r.visitors) : 0
-  const target = Math.min(100, Math.max(0, r.averageScore * 10 - lossRate * REP_LOSS_PENALTY))
+  const target = Math.min(100, Math.max(0, r.averageScore * 10 - lossRate * REP_LOSS_PENALTY + bonus))
   const rate = REP_RATE * Math.min(1, r.cups / REP_FULL_CUPS)
   return Math.min(100, Math.max(0, rep + (target - rep) * rate))
 }
