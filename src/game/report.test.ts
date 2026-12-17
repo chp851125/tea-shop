@@ -19,7 +19,7 @@ function seeded(seed: number) {
 
 const rec = (over: Partial<DayRecord> = {}): DayRecord => ({
   dayIndex: 1, monthIndex: 1, month: 5, day: 1, weekday: 1, weather: 'sunny',
-  visitors: 10, cups: 8, revenue: 280, cost: 80, profit: 200, margin: 200 / 280, averageScore: 7,
+  visitors: 10, cups: 8, revenue: 280, cost: 80, profit: 200, salary: 60, rent: 50, net: 90, margin: 200 / 280, averageScore: 7,
   abandoned: 1, noBuy: 1, perDrink: {}, ...over,
 })
 

@@ -1,0 +1,23 @@
+.shop-page { max-width: 1000px; margin: 0 auto; padding: 16px; font-family: system-ui, 'Noto Sans TC', sans-serif; color: #2b2622; }
+.shop-page h1 { margin: 0 0 4px; font-size: 22px; }
+.shop-page .dim { color: #8a7f74; font-size: 13px; }
+.shop-page .neg { color: #b0392b; }
+.shop-cash { margin: 4px 0 10px; font-size: 16px; }
+.shop-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.shop-tabs button, .shop-seg-list button { padding: 5px 14px; border: 1px solid #cfc5b8; background: #fff; border-radius: 16px; cursor: pointer; }
+.shop-tabs button.on, .shop-seg-list button.on { background: #d98c3f; color: #fff; border-color: #d98c3f; }
+.shop-msg { padding: 6px 10px; border-radius: 6px; margin-bottom: 8px; font-size: 13px; }
+.shop-msg.ok { background: #e8f3e2; color: #2e6b1f; }
+.shop-msg.bad { background: #fbe9e5; color: #b0392b; }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin-top: 8px; }
+.shop-card { padding: 10px 12px; border: 1px solid #d9cfc2; border-radius: 8px; background: #fff; display: flex; flex-direction: column; gap: 4px; }
+.shop-name { font-weight: bold; font-size: 15px; }
+.shop-sub { font-size: 12px; color: #8a5a20; }
+.shop-desc { font-size: 12px; color: #6b5f54; line-height: 1.5; }
+.shop-card button { margin-top: 4px; padding: 5px 8px; border: 0; border-radius: 6px; background: #d98c3f; color: #fff; cursor: pointer; }
+.shop-card button:disabled { background: #cfc5b8; cursor: not-allowed; }
+.shop-seg-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.shop-survey { max-width: 380px; }
+.shop-taste { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; text-align: center; font-size: 12px; }
+.shop-taste div { background: #f7efe2; border-radius: 6px; padding: 4px 2px; }
+.shop-taste b { display: block; font-size: 13px; margin-top: 2px; }

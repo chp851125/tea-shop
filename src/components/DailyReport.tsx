@@ -1,5 +1,7 @@
 import type { DayRecord, LevelProgress } from '../game/report'
 import { topDrinks } from '../game/report'
+import { GRACE_DAYS } from '../data/economy'
+import { graceLeft, type Wallet } from '../game/finance'
 import './DailyReport.css'
 
 const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`
@@ -31,10 +33,12 @@ interface Props {
   level: number
   /** 打烊時還在排隊、被趕走的人數 */
   leftAtClose: number
+  /** 結算後的現金與欠款狀態 */
+  wallet: Wallet
 }
 
 /** 日結算：單日數字、銷量前三名、升級目標進度。 */
-export default function DailyReport({ record: r, progress, level, leftAtClose }: Props) {
+export default function DailyReport({ record: r, progress, level, leftAtClose, wallet }: Props) {
   const top = topDrinks(r.perDrink)
   return (
     <div className="daily-report">
@@ -50,6 +54,21 @@ export default function DailyReport({ record: r, progress, level, leftAtClose }:
         <div><b className={r.profit < 0 ? 'neg' : ''}>{money(r.profit)}</b>毛利</div>
         <div><b>{r.revenue > 0 ? `${(r.margin * 100).toFixed(0)}%` : '—'}</b>毛利率</div>
       </div>
+      <div className="dr-grid four">
+        <div><b>−{money(r.salary)}</b>薪水</div>
+        <div><b>−{money(r.rent)}</b>租金</div>
+        <div><b className={r.net < 0 ? 'neg' : ''}>{money(r.net)}</b>今日淨利</div>
+        <div><b className={wallet.cash < 0 ? 'neg' : ''}>{money(wallet.cash)}</b>目前現金</div>
+      </div>
+      {wallet.bankrupt ? (
+        <div className="dr-bankrupt">💥 現金連續 {GRACE_DAYS} 天為負，店面破產了。</div>
+      ) : (
+        wallet.debtDays > 0 && (
+          <div className="dr-bankrupt">
+            ⚠ 現金為負，已連續 {wallet.debtDays} 天；再 {graceLeft(wallet)} 次結算仍為負就破產（共 {GRACE_DAYS} 天寬限）。
+          </div>
+        )
+      )}
       <div className="dr-lost">
         流失：等太久 {r.abandoned} 位、看完沒買 {r.noBuy} 位、打烊時還在排 {leftAtClose} 位
       </div>

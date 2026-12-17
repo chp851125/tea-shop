@@ -36,12 +36,29 @@ export function maxIngredients(level: number): number {
   return MAX_INGREDIENTS_BY_LEVEL[level] ?? MAX_INGREDIENTS_BY_LEVEL[MAX_LEVEL]
 }
 
-export function availableBaseTeas(level: number): BaseTea[] {
-  return BASE_TEAS.filter((t) => t.level <= level)
+export type GoodsKind = 'baseTea' | 'ingredient' | 'method'
+
+/** 商店購買（解鎖）紀錄用的鍵，例如 ingredient:lemon。 */
+export function goodsKey(kind: GoodsKind, id: string): string {
+  return `${kind}:${id}`
 }
 
-export function availableMethods(level: number): Method[] {
-  return METHODS.filter((m) => m.level <= level)
+/**
+ * 是否已解鎖：解鎖價為 0 的開局就有；其餘要在商店買過。
+ * unlocked 省略代表不檢查購買（只看等級）。
+ */
+export function isUnlocked(kind: GoodsKind, id: string, unlockCost: number, unlocked?: ReadonlySet<string>): boolean {
+  return unlockCost === 0 || unlocked === undefined || unlocked.has(goodsKey(kind, id))
+}
+
+/** 已達等級且已解鎖的茶底。 */
+export function availableBaseTeas(level: number, unlocked?: ReadonlySet<string>): BaseTea[] {
+  return BASE_TEAS.filter((t) => t.level <= level && isUnlocked('baseTea', t.id, t.unlockCost, unlocked))
+}
+
+/** 已達等級且已解鎖的作法。 */
+export function availableMethods(level: number, unlocked?: ReadonlySet<string>): Method[] {
+  return METHODS.filter((m) => m.level <= level && isUnlocked('method', m.id, m.unlockCost, unlocked))
 }
 
 /** 材料是否在產季內（沒有限定月份即全年）。 */
@@ -49,11 +66,17 @@ export function inSeason(ing: Ingredient, month: number): boolean {
   return !ing.seasonMonths || ing.seasonMonths.includes(month)
 }
 
-export type IngredientLock = 'level' | 'season'
+export type IngredientLock = 'level' | 'shop' | 'season'
 
-/** 材料目前不能用的原因；可用回傳 undefined。 */
-export function ingredientLock(ing: Ingredient, level: number, month: number): IngredientLock | undefined {
+/** 材料目前不能用的原因（等級 → 沒買 → 非產季）；可用回傳 undefined。 */
+export function ingredientLock(
+  ing: Ingredient,
+  level: number,
+  month: number,
+  unlocked?: ReadonlySet<string>,
+): IngredientLock | undefined {
   if (ing.level > level) return 'level'
+  if (!isUnlocked('ingredient', ing.id, ing.unlockCost, unlocked)) return 'shop'
   if (!inSeason(ing, month)) return 'season'
   return undefined
 }
@@ -74,15 +97,15 @@ export function allowedTemperatures(methodId: string): Temperature[] {
 }
 
 /** 把狀態修正成合法：等級或月份改變後，移除不可用的茶底、材料、作法，並裁掉超出材料數上限的部分。 */
-export function sanitize(state: MixState, level: number, month: number): MixState {
-  const base = availableBaseTeas(level).some((t) => t.id === state.baseTeaId)
+export function sanitize(state: MixState, level: number, month: number, unlocked?: ReadonlySet<string>): MixState {
+  const base = availableBaseTeas(level, unlocked).some((t) => t.id === state.baseTeaId)
     ? state.baseTeaId
     : DEFAULT_MIX.baseTeaId
-  const methodId = availableMethods(level).some((m) => m.id === state.methodId) ? state.methodId : 'normal'
+  const methodId = availableMethods(level, unlocked).some((m) => m.id === state.methodId) ? state.methodId : 'normal'
   const ingredients = state.ingredients
     .filter((ri) => {
       const ing = INGREDIENT_BY_ID.get(ri.id)
-      return ing !== undefined && ingredientLock(ing, level, month) === undefined
+      return ing !== undefined && ingredientLock(ing, level, month, unlocked) === undefined
     })
     .slice(0, maxIngredients(level))
   const temps = allowedTemperatures(methodId)

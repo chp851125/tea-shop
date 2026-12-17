@@ -1,6 +1,7 @@
 import { LEVEL_REQUIREMENTS, MAX_LEVEL, TREND_DAYS } from '../data/levels'
 import type { Weather } from '../data/weather'
 import type { DayState } from './day'
+import { netProfit, type DailyFees } from './finance'
 
 // 日結算與統計：皆為與 React 無關的純函式與可序列化資料。
 
@@ -27,7 +28,12 @@ export interface DayRecord {
   cups: number
   revenue: number
   cost: number
+  /** 毛利 = 營收 − 原料成本 */
   profit: number
+  /** 當日薪水、租金，與淨利（毛利 − 薪水 − 租金） */
+  salary: number
+  rent: number
+  net: number
   /** 毛利率 0–1；沒營收為 0 */
   margin: number
   /** 平均評價（0–10）；沒賣出為 0 */
@@ -40,7 +46,7 @@ export interface DayRecord {
 export type DayMeta = Pick<DayRecord, 'month' | 'day' | 'weekday' | 'weather'>
 
 /** 由打烊後的一天產生紀錄（尚未編號）。 */
-export function buildDayRecord(s: DayState, meta: DayMeta): Omit<DayRecord, 'dayIndex' | 'monthIndex'> {
+export function buildDayRecord(s: DayState, meta: DayMeta, fees: DailyFees = { salary: 0, rent: 0 }): Omit<DayRecord, 'dayIndex' | 'monthIndex'> {
   const perDrink: Record<string, DrinkDayStat> = {}
   let revenue = 0
   let cost = 0
@@ -64,6 +70,9 @@ export function buildDayRecord(s: DayState, meta: DayMeta): Omit<DayRecord, 'day
     revenue,
     cost,
     profit: revenue - cost,
+    salary: fees.salary,
+    rent: fees.rent,
+    net: netProfit(revenue, cost, fees),
     margin: revenue > 0 ? (revenue - cost) / revenue : 0,
     averageScore: cups > 0 ? scoreSum / cups : 0,
     abandoned: st.abandoned,
