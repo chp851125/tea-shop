@@ -1,0 +1,352 @@
+import { useState } from 'react'
+import { BASE_TEAS, INGREDIENTS, METHODS } from '../data/ingredients'
+import { DESCRIPTIONS } from '../data/descriptions'
+import { PORTION_MULTIPLIER, SUGAR_LEVELS, type Portion, type SugarLevel } from '../data/scoring'
+import type { Ingredient, IngredientCategory } from '../data/types'
+import {
+  DEFAULT_MIX,
+  MAX_LEVEL,
+  allowedTemperatures,
+  availableBaseTeas,
+  availableMethods,
+  cupCost,
+  ingredientCost,
+  ingredientLock,
+  maxIngredients,
+  sanitize,
+  setMethod,
+  setPortion,
+  toggleIngredient,
+  type MixState,
+  type Temperature,
+} from '../game/mixing'
+import { drinkStats, hasAlcohol } from '../game/scoring'
+import './MixingPage.css'
+
+const CATEGORY_LABEL: Record<IngredientCategory, string> = {
+  sour_fruit: '酸果',
+  sweet_fruit: '甜果',
+  melon: '瓜果',
+  vegetable: '蔬菜',
+  bean_grain: '豆穀',
+  seasoning: '調味',
+  dairy_egg: '乳蛋',
+  topping: '配料',
+  nut: '堅果',
+  floral_herb: '花草',
+  liquor: '酒香',
+}
+
+/** 色塊佔位：每個分類一個顏色，之後換成美術圖。 */
+const CATEGORY_COLOR: Record<IngredientCategory, string> = {
+  sour_fruit: '#e8d44d',
+  sweet_fruit: '#f0a050',
+  melon: '#8fd18f',
+  vegetable: '#6fae5a',
+  bean_grain: '#a8745a',
+  seasoning: '#c98b4a',
+  dairy_egg: '#f1e6d0',
+  topping: '#6b5b7a',
+  nut: '#b89968',
+  floral_herb: '#e59ab5',
+  liquor: '#a03a52',
+}
+
+const SUGAR_LABEL: Record<SugarLevel, string> = {
+  none: '無糖',
+  micro: '微糖',
+  half: '半糖',
+  less: '少糖',
+  full: '全糖',
+}
+
+const PORTION_LABEL: Record<Portion, string> = { less: '少', normal: '正常', more: '多' }
+const TEMP_LABEL: Record<Temperature, string> = { ice: '冰', hot: '熱' }
+
+const STAT_LABEL = [
+  ['sweet', '甜'],
+  ['sour', '酸'],
+  ['bitter', '苦'],
+  ['rich', '濃'],
+  ['aroma', '香'],
+] as const
+
+const CATEGORIES = Object.keys(CATEGORY_LABEL) as IngredientCategory[]
+
+const BASE_BY_ID = new Map(BASE_TEAS.map((t) => [t.id, t]))
+const INGREDIENT_BY_ID = new Map(INGREDIENTS.map((i) => [i.id, i]))
+
+function Swatch({ color, size = 28 }: { color: string; size?: number }) {
+  return <span className="swatch" style={{ background: color, width: size, height: size }} aria-hidden />
+}
+
+interface Focus {
+  title: string
+  text: string
+  note?: string
+}
+
+export default function MixingPage() {
+  // 除錯開關：店鋪等級與月份（之後由遊戲狀態取代）
+  const [level, setLevel] = useState(1)
+  const [month, setMonth] = useState(() => new Date().getMonth() + 1)
+  const [mix, setMix] = useState<MixState>(DEFAULT_MIX)
+  const [category, setCategory] = useState<IngredientCategory | 'all'>('all')
+  const [focus, setFocus] = useState<Focus | undefined>()
+
+  const update = (next: MixState) => setMix(next)
+  const changeLevel = (lv: number) => {
+    setLevel(lv)
+    setMix((m) => sanitize(m, lv, month))
+  }
+  const changeMonth = (mo: number) => {
+    setMonth(mo)
+    setMix((m) => sanitize(m, level, mo))
+  }
+
+  const stats = drinkStats({ baseTeaId: mix.baseTeaId, ingredients: mix.ingredients, sugar: mix.sugar, methodId: mix.methodId })
+  const cost = cupCost(mix, month)
+  const limit = maxIngredients(level)
+  const full = mix.ingredients.length >= limit
+  const temps = allowedTemperatures(mix.methodId)
+  const shown: Ingredient[] = INGREDIENTS.filter((i) => category === 'all' || i.category === category)
+  const baseTeas = availableBaseTeas(level)
+  const lockedBaseTeas = BASE_TEAS.filter((t) => t.level > level)
+
+  const describe = (id: string, title: string, note?: string) =>
+    setFocus({ title, text: DESCRIPTIONS[id] ?? '', note })
+
+  return (
+    <div className="mixing">
+      <header className="mixing-head">
+        <h1>調配</h1>
+        <div className="debug" title="除錯開關，之後由遊戲狀態取代">
+          <span>除錯</span>
+          <label>
+            店鋪等級
+            <select value={level} onChange={(e) => changeLevel(Number(e.target.value))}>
+              {Array.from({ length: MAX_LEVEL }, (_, i) => i + 1).map((lv) => (
+                <option key={lv} value={lv}>
+                  LV{lv}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            月份
+            <select value={month} onChange={(e) => changeMonth(Number(e.target.value))}>
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((mo) => (
+                <option key={mo} value={mo}>
+                  {mo} 月
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </header>
+
+      <div className="mixing-body">
+        <main className="mixing-main">
+          <section>
+            <h2>茶底</h2>
+            <div className="chips">
+              {baseTeas.map((t) => (
+                <button
+                  key={t.id}
+                  className={'chip' + (mix.baseTeaId === t.id ? ' on' : '')}
+                  onClick={() => update({ ...mix, baseTeaId: t.id })}
+                  onMouseEnter={() => describe(t.id, t.name, `每杯成本 $${t.cost}`)}
+                  onFocus={() => describe(t.id, t.name, `每杯成本 $${t.cost}`)}
+                >
+                  <Swatch color="#c58a3c" size={14} />
+                  {t.name}
+                </button>
+              ))}
+              {lockedBaseTeas.map((t) => (
+                <button key={t.id} className="chip locked" disabled title={`需要店鋪 LV${t.level}`}>
+                  {t.name} 🔒LV{t.level}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section>
+            <h2>
+              材料{' '}
+              <small>
+                已選 {mix.ingredients.length} / {limit}
+              </small>
+            </h2>
+            <div className="chips">
+              <button className={'chip' + (category === 'all' ? ' on' : '')} onClick={() => setCategory('all')}>
+                全部
+              </button>
+              {CATEGORIES.map((c) => (
+                <button key={c} className={'chip' + (category === c ? ' on' : '')} onClick={() => setCategory(c)}>
+                  {CATEGORY_LABEL[c]}
+                </button>
+              ))}
+            </div>
+            <div className="grid">
+              {shown.map((ing) => {
+                const lock = ingredientLock(ing, level, month)
+                const picked = mix.ingredients.some((ri) => ri.id === ing.id)
+                const peak = ing.peakMonths?.includes(month)
+                const disabled = lock !== undefined || (!picked && full)
+                const lockText =
+                  lock === 'level' ? `需要店鋪 LV${ing.level}` : lock === 'season' ? '非產季，無法使用' : undefined
+                const tags = [
+                  ing.seasonMonths ? '季節限定' : '',
+                  peak ? '盛產七折' : '',
+                  ing.alcohol ? '含酒' : '',
+                ].filter(Boolean)
+                const note = [`每杯成本 $${ing.cost}`, ...tags, lockText].filter(Boolean).join('・')
+                return (
+                  <button
+                    key={ing.id}
+                    className={'card' + (picked ? ' on' : '') + (lock ? ' locked' : '')}
+                    disabled={disabled}
+                    onClick={() => update(toggleIngredient(mix, ing.id, level))}
+                    onMouseEnter={() => describe(ing.id, ing.name, note)}
+                    onFocus={() => describe(ing.id, ing.name, note)}
+                  >
+                    <Swatch color={CATEGORY_COLOR[ing.category]} />
+                    <span className="card-name">{ing.name}</span>
+                    <span className="card-tag">
+                      {lock === 'level' ? `LV${ing.level}` : lock === 'season' ? '休產' : peak ? '七折' : ing.alcohol ? '酒' : ''}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+
+          <section className="row">
+            <div>
+              <h2>糖度</h2>
+              <div className="chips">
+                {SUGAR_LEVELS.map((s) => (
+                  <button key={s} className={'chip' + (mix.sugar === s ? ' on' : '')} onClick={() => update({ ...mix, sugar: s })}>
+                    {SUGAR_LABEL[s]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <h2>冰熱</h2>
+              <div className="chips">
+                {(['ice', 'hot'] as const).map((t) => (
+                  <button
+                    key={t}
+                    className={'chip' + (mix.temperature === t ? ' on' : '')}
+                    disabled={!temps.includes(t)}
+                    onClick={() => update({ ...mix, temperature: t })}
+                  >
+                    {TEMP_LABEL[t]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <h2>作法</h2>
+              <div className="chips">
+                {availableMethods(level).map((m) => (
+                  <button
+                    key={m.id}
+                    className={'chip' + (mix.methodId === m.id ? ' on' : '')}
+                    onClick={() => update(setMethod(mix, m.id))}
+                    onMouseEnter={() => describe(m.id, m.name)}
+                    onFocus={() => describe(m.id, m.name)}
+                  >
+                    {m.name}
+                  </button>
+                ))}
+                {METHODS.filter((m) => m.level > level).map((m) => (
+                  <button key={m.id} className="chip locked" disabled title={`需要店鋪 LV${m.level}`}>
+                    {m.name} 🔒LV{m.level}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        </main>
+
+        <aside className="mixing-side">
+          <div className="cup" aria-label="杯子（佔位）">
+            <div className="cup-body">
+              {mix.ingredients.length === 0 && <span className="cup-empty">杯子（佔位）</span>}
+              {mix.ingredients.map((ri) => (
+                <div
+                  key={ri.id}
+                  className="cup-layer"
+                  style={{ background: CATEGORY_COLOR[INGREDIENT_BY_ID.get(ri.id)!.category] }}
+                />
+              ))}
+            </div>
+            <div className="cup-meta">
+              {BASE_BY_ID.get(mix.baseTeaId)?.name}・{TEMP_LABEL[mix.temperature]}・{SUGAR_LABEL[mix.sugar]}
+              {hasAlcohol({ baseTeaId: mix.baseTeaId, ingredients: mix.ingredients, sugar: mix.sugar }) && '・含酒'}
+            </div>
+          </div>
+
+          <div className="stats">
+            {STAT_LABEL.map(([k, label]) => (
+              <div key={k} className="stat">
+                <span className="stat-label">{label}</span>
+                <span className="bar">
+                  <span className={'bar-fill ' + k} style={{ width: `${stats[k] * 10}%` }} />
+                </span>
+                <span className="stat-num">{stats[k].toFixed(1)}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="cost">
+            每杯成本 <strong>${cost.toFixed(1)}</strong>
+          </div>
+
+          <div className="picked">
+            <h2>已選材料</h2>
+            {mix.ingredients.length === 0 && <p className="muted">還沒選材料。</p>}
+            {mix.ingredients.map((ri) => {
+              const ing = INGREDIENT_BY_ID.get(ri.id)!
+              return (
+                <div key={ri.id} className="picked-row">
+                  <Swatch color={CATEGORY_COLOR[ing.category]} size={16} />
+                  <span className="picked-name">{ing.name}</span>
+                  <span className="picked-cost">${ingredientCost(ing, ri.portion, month).toFixed(1)}</span>
+                  <span className="portion">
+                    {(Object.keys(PORTION_MULTIPLIER) as Portion[]).map((p) => (
+                      <button
+                        key={p}
+                        className={'mini' + (ri.portion === p ? ' on' : '')}
+                        onClick={() => update(setPortion(mix, ri.id, p))}
+                      >
+                        {PORTION_LABEL[p]}
+                      </button>
+                    ))}
+                  </span>
+                  <button className="mini" aria-label={`移除${ing.name}`} onClick={() => update(toggleIngredient(mix, ri.id, level))}>
+                    ✕
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+
+          <div className="detail">
+            {focus ? (
+              <>
+                <h3>{focus.title}</h3>
+                <p>{focus.text}</p>
+                {focus.note && <p className="muted">{focus.note}</p>}
+              </>
+            ) : (
+              <p className="muted">把滑鼠移到茶底、材料或作法上，可以看到說明。</p>
+            )}
+          </div>
+        </aside>
+      </div>
+    </div>
+  )
+}
