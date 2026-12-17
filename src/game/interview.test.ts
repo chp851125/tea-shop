@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EMPLOYEES, FIT_WAGE_MULT } from '../data/employees'
-import { APPLICANTS_PER_DAY, MAX_STAFF } from '../data/recruit'
-import { answerCounter, applicantsForDay, askQuestion, fire, hire, totalStaffWage, wageAfter } from './interview'
+import { MAX_STAFF } from '../data/recruit'
+import { answerCounter, availableApplicants, askQuestion, fire, hire, totalStaffWage, wageAfter } from './interview'
 import { newGame } from './run'
 import { parseSave, toSave } from './save'
 
@@ -10,22 +10,16 @@ const qi = withCounter.questions.findIndex((q) => q.counter)
 const withoutCounter = EMPLOYEES.find((e) => e.questions.some((q) => !q.counter))!
 const nqi = withoutCounter.questions.findIndex((q) => !q.counter)
 
-describe('應徵者', () => {
-  it('同一天結果固定，每天 5 位且不重複', () => {
-    const a = applicantsForDay(3, [])
-    expect(a.map((e) => e.id)).toEqual(applicantsForDay(3, []).map((e) => e.id))
-    expect(a).toHaveLength(APPLICANTS_PER_DAY)
-    expect(new Set(a.map((e) => e.id)).size).toBe(APPLICANTS_PER_DAY)
+describe('可面試的人選', () => {
+  it('沒有員工時，20 位全部可選', () => {
+    expect(availableApplicants([])).toHaveLength(EMPLOYEES.length)
   })
-  it('不同天名單不同', () => {
-    const ids = (d: number) => applicantsForDay(d, []).map((e) => e.id).join()
-    expect(new Set([1, 2, 3, 4, 5, 6].map(ids)).size).toBeGreaterThan(1)
-  })
-  it('已在職的不會出現，其他人不變', () => {
-    const a = applicantsForDay(4, [])
-    const h = hire([], a[0].id, 10, 4)
+  it('已在職的不會出現，其他人不變；解僱後又出現', () => {
+    const h = hire([], EMPLOYEES[0].id, 10, 4)
     expect(h.ok).toBe(true)
-    if (h.ok) expect(applicantsForDay(4, h.staff).map((e) => e.id)).toEqual(a.slice(1).map((e) => e.id))
+    if (!h.ok) return
+    expect(availableApplicants(h.staff).map((e) => e.id)).toEqual(EMPLOYEES.slice(1).map((e) => e.id))
+    expect(availableApplicants(fire(h.staff, EMPLOYEES[0].id))).toHaveLength(EMPLOYEES.length)
   })
 })
 

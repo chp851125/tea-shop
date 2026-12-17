@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { STAFF_STATS, STAFF_STAT_NAMES, type Employee } from '../data/employees'
 import { MAX_STAFF } from '../data/recruit'
 import {
   answerCounter,
-  applicantsForDay,
+  availableApplicants,
   askQuestion,
   employeeById,
   fire,
@@ -18,7 +18,7 @@ import './InterviewPage.css'
 
 interface Props {
   staff: HiredStaff[]
-  /** 已營業天數；每天換一批應徵者 */
+  /** 已營業天數（錄取當天記錄用） */
   day: number
   onChange: (staff: HiredStaff[]) => void
 }
@@ -62,21 +62,13 @@ function Head({ e, sub }: { e: Employee; sub: string }) {
   )
 }
 
-/** 招聘：今日應徵者、面試、錄取或放棄；已錄取員工可解僱。 */
+/** 招聘：可面試的人選、面試、錄取；已錄取員工可解僱。 */
 export default function InterviewPage({ staff, day, onChange }: Props) {
   const [progress, setProgress] = useState<Record<string, Progress>>({})
-  const [dismissed, setDismissed] = useState<string[]>([])
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | undefined>()
   const [firing, setFiring] = useState<string | undefined>()
 
-  // 換天就換一批應徵者，面試進度清掉
-  useEffect(() => {
-    setProgress({})
-    setDismissed([])
-    setMsg(undefined)
-  }, [day])
-
-  const applicants = applicantsForDay(day, staff).filter((e) => !dismissed.includes(e.id))
+  const applicants = availableApplicants(staff)
   const full = staff.length >= MAX_STAFF
 
   const resultOf = (e: Employee): InterviewResult | undefined => {
@@ -99,14 +91,14 @@ export default function InterviewPage({ staff, day, onChange }: Props) {
     <div className="iv-page">
       <h1>招聘</h1>
       <p className="dim">
-        每天會換一批應徵者。每位只能從 3 個問題挑 1 個問；有些人會反問你，回答合不合他的期望，會影響他要求的薪水。
+        所有人選都可以直接面試。每位只能從 3 個問題挑 1 個問；有些人會反問你，回答合不合他的期望，會影響他要求的薪水。
         員工名額 {staff.length}／{MAX_STAFF}，目前在職日薪合計 ${totalStaffWage(staff)}（員工崗位系統完成前，薪水尚未計入每日支出，員工也還沒有實際效果）。
       </p>
       {msg && <div className={msg.ok ? 'iv-msg ok' : 'iv-msg bad'}>{msg.text}</div>}
 
-      <h2>今日應徵者</h2>
+      <h2>可面試的人選</h2>
       {applicants.length === 0 ? (
-        <p className="dim">今天的應徵者都處理完了，明天會有新的人來。</p>
+        <p className="dim">所有人都已錄取。</p>
       ) : (
         <div className="iv-grid">
           {applicants.map((e) => {
@@ -169,9 +161,19 @@ export default function InterviewPage({ staff, day, onChange }: Props) {
                   <button disabled={!result || full} title={full ? '員工名額已滿' : !result ? '請先面試' : ''} onClick={() => result && doHire(e, result.wage)}>
                     錄取{result ? `（日薪 $${result.wage}）` : ''}
                   </button>
-                  <button className="alt" onClick={() => setDismissed((d) => [...d, e.id])}>
-                    放棄
-                  </button>
+                  {p && (
+                    <button
+                      className="alt"
+                      onClick={() =>
+                        setProgress((m) => {
+                          const { [e.id]: _, ...rest } = m
+                          return rest
+                        })
+                      }
+                    >
+                      重新面試
+                    </button>
+                  )}
                 </div>
               </div>
             )
@@ -206,7 +208,7 @@ export default function InterviewPage({ staff, day, onChange }: Props) {
       {firingEmp && (
         <ConfirmDialog
           title="解僱員工"
-          message={`確定要解僱「${firingEmp.name}」嗎？之後他有機會再來應徵，但要重新面試、重新談薪水。`}
+          message={`確定要解僱「${firingEmp.name}」嗎？之後可以再面試他，但要重新談薪水。`}
           confirmText="解僱"
           onCancel={() => setFiring(undefined)}
           onConfirm={() => {
