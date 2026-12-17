@@ -25,6 +25,10 @@ import { consumeBuffs, rollStock, unlockedSet, type ShopState } from './game/sho
 import { checkLevelUp, nextFame, nextReputation, operatingMods } from './game/upgrade'
 import UpgradeDialog from './components/UpgradeDialog'
 import type { RecipeBook } from './game/tasting'
+import { advanceTrend, trendMessage, trendPhase, type TrendState } from './game/trends'
+import { addSignatureCups, effectiveSignatureBonus, setSignature, type Signature } from './game/signature'
+import { applySeason } from './game/season'
+import { TREND_NAMES } from './data/trends'
 import './App.css'
 import './components/Title.css'
 
@@ -68,6 +72,8 @@ interface Parts {
   world: World
   cleanliness: number
   plan: Plan
+  trend: TrendState
+  signature: Signature | null
 }
 
 function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
@@ -88,6 +94,11 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const [upgraded, setUpgraded] = useState<number | null>(null)
   const [cleanliness, setCleanliness] = useState(initial.cleanliness)
   const [plan, setPlan] = useState<Plan>(initial.plan)
+  const [trend, setTrend] = useState<TrendState>(initial.trend)
+  const [signature, setSig] = useState<Signature | null>(initial.signature)
+  // 季節與風潮的通知（不存檔，可關閉）
+  const [notices, setNotices] = useState<string[]>([])
+  const pushNotices = (msgs: string[]) => msgs.length > 0 && setNotices((n) => [...n, ...msgs])
   const progress = levelProgress(level, { monthRevenue: currentMonthRevenue(history), fame, reputation, cleanliness })
   // 現金、欠款天數、破產；商店狀態
   const [wallet, setWallet] = useState<Wallet>(initial.wallet)
@@ -107,7 +118,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const left = daysLeft(config, history)
 
   // 存檔：只有按「儲存」才寫入。未存檔 = 目前任何一部分狀態與上次存檔／讀檔時不是同一份。
-  const parts: Parts = { book, drinks, level, fame, reputation, month, history, wallet, shop, world, cleanliness, plan }
+  const parts: Parts = { book, drinks, level, fame, reputation, month, history, wallet, shop, world, cleanliness, plan, trend, signature }
   const savedParts = useRef<Parts>(parts)
   const [, bump] = useState(0)
   const dirty = (Object.keys(parts) as (keyof Parts)[]).some((k) => parts[k] !== savedParts.current[k])
@@ -135,6 +146,8 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
       shop,
       cleanliness,
       plan,
+      trend,
+      signature,
     }
     return toSave(game, Date.now())
   }
@@ -158,6 +171,21 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
     setDrinks((list) => [...list, createDrink(`d${nextId.current++}`, name, price, mixCopy)])
   }
 
+  // 換月份：非產季的飲料自動下架並通知，產季回來與盛產也通知
+  const changeMonth = (m: number) => {
+    const r = applySeason(drinks, month, m)
+    setMonth(m)
+    if (r.delisted.length > 0) setDrinks(r.drinks)
+    pushNotices([
+      ...(r.delisted.length > 0 ? [`${m} 月起已非產季，自動下架：${r.delisted.map((d) => `「${d.name}」`).join('、')}（配方保留，產季回來可再上架）`] : []),
+      ...(r.back.length > 0 ? [`回到產季，可以再上架：${r.back.map((d) => `「${d.name}」`).join('、')}`] : []),
+      ...(r.peak.length > 0 ? [`${m} 月盛產：${r.peak.join('、')}（成本七折）`] : []),
+    ])
+  }
+
+  const day = history.length
+  const phaseOfTrend = trendPhase(trend, day)
+
   // 打烊：把當天訂單的評分寫進現有飲料（營業中若改過名稱、價目、刪除，以現況為準）
   const applyDayOrders = (orders: readonly Order[], record: Omit<DayRecord, 'dayIndex' | 'monthIndex'>) => {
     const newHistory = appendRecord(history, record)
@@ -166,7 +194,10 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
     setWallet((w) => settleWallet(w, record.net + (record.promo ?? 0)))
     // 知名度、口碑成長（含行銷），清潔度與行銷熱度更新，再判斷是否升級（一次最多升一級）
     const newFame = nextFame(fame, record, effects.fameGain)
-    const newRep = applyRepDelta(nextReputation(reputation, record), effects)
+    // 招牌：先累計今天賣出的杯數，口碑加成要招牌在架上才算
+    const newSig = addSignatureCups(signature, orders)
+    setSig(newSig)
+    const newRep = applyRepDelta(nextReputation(reputation, record, effectiveSignatureBonus(newSig, drinks, level, month)), effects)
     const newClean = nextCleanliness(cleanliness, record.visitors, effects)
     setFame(newFame)
     setReputation(newRep)
@@ -177,6 +208,10 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
       setLevel(up)
       setUpgraded(up)
     }
+    // 換日：推進流行風潮（預告、開始、結束都通知）
+    const tr = advanceTrend(trend, newHistory.length, up ?? level, Math.random)
+    setTrend(tr.state)
+    pushNotices(tr.events.map((e) => trendMessage(e.event, e.category, tr.state.active ?? undefined)))
     // 打烊後準備隔天的商店上架（用升級後的等級）
     setShop((sh) => ({ ...sh, stock: rollStock(sh.stock.day + 1, up ?? level, sh.unlocked, Math.random) }))
     setDrinks((list) =>
@@ -223,13 +258,33 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
           統計
         </button>
       </nav>
+      {(notices.length > 0 || phaseOfTrend.kind !== 'none') && (
+        <div className="notices">
+          {phaseOfTrend.kind === 'running' && (
+            <div className="notice trend">
+              🔥 流行風潮：{TREND_NAMES[phaseOfTrend.trend.category]}類爆紅中，還剩 {phaseOfTrend.daysLeft} 天（有上架這類飲料，人潮與銷量增加）
+            </div>
+          )}
+          {phaseOfTrend.kind === 'announced' && (
+            <div className="notice trend">
+              📢 風潮預告：{phaseOfTrend.daysToStart} 天後，{TREND_NAMES[phaseOfTrend.trend.category]}類將爆紅，可以先上架相關飲料
+            </div>
+          )}
+          {notices.map((n, i) => (
+            <div key={i} className="notice">
+              {n}
+              <button onClick={() => setNotices((l) => l.filter((_, j) => j !== i))}>關閉</button>
+            </div>
+          ))}
+        </div>
+      )}
       {/* 營業畫面保持掛載（一天進行到一半時切頁，時間暫停、狀態保留） */}
       <div hidden={page !== 'street'}>
         <StreetPage
           active={page === 'street'}
           level={level}
           month={month}
-          onMonthChange={setMonth}
+          onMonthChange={changeMonth}
           drinks={drinks}
           fame={fame}
           reputation={reputation}
@@ -237,6 +292,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
           progress={progress}
           wallet={wallet}
           modifiers={modifiers}
+          trend={phaseOfTrend.kind === 'running' ? phaseOfTrend.trend.category : undefined}
           cleanliness={cleanliness}
           promoCost={planCost(plan)}
           onShopOpen={(promoCost) => {
@@ -259,7 +315,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
           level={level}
           month={month}
           onLevelChange={setLevel}
-          onMonthChange={setMonth}
+          onMonthChange={changeMonth}
           drinks={drinks}
           unlocked={unlocked}
           onSaveDrink={saveDrink}
@@ -273,7 +329,13 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
           onRename={(id, name) => setDrinks((l) => renameDrink(l, id, name))}
           onPrice={(id, price) => setDrinks((l) => setPrice(l, id, price))}
           onListed={(id, listed) => setDrinks((l) => setListed(l, id, listed, level, month))}
-          onRemove={(id) => setDrinks((l) => removeDrink(l, id))}
+          trend={phaseOfTrend.kind === 'running' ? phaseOfTrend.trend.category : undefined}
+          signature={signature}
+          onSignature={(id) => setSig((s) => setSignature(s, id))}
+          onRemove={(id) => {
+            setDrinks((l) => removeDrink(l, id))
+            setSig((s) => (s?.drinkId === id ? null : s))
+          }}
         />
       )}
       {page === 'shop' && (

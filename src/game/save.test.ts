@@ -133,3 +133,20 @@ describe('讀寫存檔格', () => {
     expect(deleteSlot(st, 9).ok).toBe(false)
   })
 })
+
+describe('流行風潮與招牌的存檔', () => {
+  it('新局有預設值，來回後保留', () => {
+    const g = { ...game(), trend: { active: { category: 'tea' as const, startDay: 12, endDay: 30 }, quietUntil: 5 } }
+    const p = parseSave(JSON.parse(JSON.stringify(toSave(g, 1))))
+    expect(p?.trend.active?.category).toBe('tea')
+    expect(p?.signature).toBeNull()
+  })
+  it('舊存檔沒有這兩個欄位時補預設值；壞資料視為損毀', () => {
+    const { trend: _t, signature: _s, ...old } = save()
+    const p = parseSave(old)
+    expect(p?.trend.active).toBeNull()
+    expect(p?.signature).toBeNull()
+    expect(parseSave({ ...save(), signature: { drinkId: '不存在', cups: 3 } })).toBeUndefined()
+    expect(parseSave({ ...save(), trend: { active: { category: 'bogus', startDay: 1, endDay: 2 }, quietUntil: 0 } })).toBeUndefined()
+  })
+})

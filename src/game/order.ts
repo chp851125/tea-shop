@@ -15,7 +15,7 @@ import type { TastePrefs } from '../data/customers'
 import { ORDER_COMMENTS, type OrderCommentKind } from '../data/orderComments'
 import type { FlavorStats } from '../data/types'
 import { tasteComment } from './comments'
-import { drinkCost, isOnSale, suggestedPrice, type Drink } from './drinks'
+import { drinkCategory, drinkCost, isOnSale, suggestedPrice, type Drink, type DrinkCategory } from './drinks'
 import { toRecipe, type Temperature } from './mixing'
 import { matchClassic } from './recipes'
 import { drinkStats, hasAlcohol, pairingScore, tasteResult, type Rng, type Taster } from './scoring'
@@ -24,6 +24,7 @@ import { priceScore, temperatureScore } from './weather'
 /** 上架飲料的預先計算結果（一天內不變），避免每位客人重算。 */
 export interface MenuEntry {
   drink: Drink
+  category: DrinkCategory
   stats: FlavorStats
   pairing: number
   classic: boolean
@@ -43,6 +44,7 @@ export function buildMenu(drinks: readonly Drink[], level: number, month: number
       const cost = drinkCost(drink, month)
       return {
         drink,
+        category: drinkCategory(drink.mix),
         stats: drinkStats(recipe),
         pairing: pairingScore(recipe),
         classic: matchClassic(recipe) !== undefined,
@@ -92,10 +94,10 @@ export function buyProbability(a: Appraisal): number {
   return appeal * Math.min(1, a.price / PRICE_FULL_SCORE)
 }
 
-/** 依總評加權隨機挑一杯；沒有可選時回傳 undefined。 */
-export function chooseIndex(overalls: readonly number[], rng: Rng): number | undefined {
+/** 依總評加權隨機挑一杯（boosts 為各杯的額外權重倍率，如流行風潮）；沒有可選時回傳 undefined。 */
+export function chooseIndex(overalls: readonly number[], rng: Rng, boosts?: readonly number[]): number | undefined {
   if (overalls.length === 0) return undefined
-  const weights = overalls.map((o) => Math.exp(CHOICE_SHARPNESS * o))
+  const weights = overalls.map((o, i) => Math.exp(CHOICE_SHARPNESS * o) * (boosts?.[i] ?? 1))
   let r = rng() * weights.reduce((s, w) => s + w, 0)
   for (let i = 0; i < weights.length; i++) {
     r -= weights[i]

@@ -8,7 +8,7 @@ import { nextDate, weekdayName } from '../game/calendar'
 import { effectiveSpeed, formatClock, hourOf, isNight, stepsFor, type Speed } from '../game/clock'
 import type { DayMods } from '../game/marketing'
 import { finishDay, recruit, startDay, tick, type DayState, type Order, type Regular } from '../game/day'
-import type { Drink } from '../game/drinks'
+import type { Drink, DrinkCategory } from '../game/drinks'
 import { buildMenu } from '../game/order'
 import { buildDayRecord, type DayRecord, type LevelProgress } from '../game/report'
 import { rollWeather } from '../game/weather'
@@ -73,6 +73,8 @@ interface Props {
   wallet: Wallet
   /** 道具與設備帶來的營業加成（永久道具＋已使用的暫時道具＋設備階數），開店時套用 */
   modifiers: DayMods
+  /** 今天爆紅的飲料類別（流行風潮） */
+  trend?: DrinkCategory
   /** 清潔度（顯示用）、今天的行銷與維護費（開店時扣） */
   cleanliness: number
   promoCost: number
@@ -89,7 +91,7 @@ interface Props {
   onDayFinished: (orders: readonly Order[], record: Omit<DayRecord, 'dayIndex' | 'monthIndex'>) => void
 }
 
-export default function StreetPage({ active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, modifiers, cleanliness, promoCost, onShopOpen, world, onWorld, onPhase, ended, onShowEnd, onDayFinished }: Props) {
+export default function StreetPage({ active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, modifiers, trend, cleanliness, promoCost, onShopOpen, world, onWorld, onPhase, ended, onShowEnd, onDayFinished }: Props) {
   const [phase, setPhase] = useState<Phase>('before')
   const [userSpeed, setUserSpeed] = useState<Speed>('normal')
   const { date, weather, regulars, nextRegularId } = world
@@ -165,7 +167,7 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
 
   const openShop = () => {
     const s = startDay(
-      { districtId: 'residential', month, weather, level, fame, reputation, drinks, regulars, nextRegularId, ...modifiers },
+      { districtId: 'residential', month, weather, level, fame, reputation, drinks, regulars, nextRegularId, trend, ...modifiers },
       Math.random,
     )
     promoPaidRef.current = promoCost

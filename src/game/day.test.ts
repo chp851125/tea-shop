@@ -417,3 +417,31 @@ describe('日結與評價', () => {
     expect(s.passersby).toHaveLength(0)
   })
 })
+
+describe('流行風潮對營業的影響', () => {
+  const drinks = [
+    ...starterDrinks().slice(0, 2),
+    listed(createDrink('d9', '鮮榨西瓜汁', 35, mix({ baseTeaId: 'water', ingredients: ings('watermelon'), sugar: 'micro' }))),
+  ]
+  const cups = (trend: DayConfig['trend'], id: string) => {
+    let n = 0
+    let all = 0
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = runDay(startDay(config({ drinks, trend }), seeded(seed)), seeded(seed + 100))
+      n += s.orders.filter((o) => o.drinkId === id).length
+      all += s.orders.length
+    }
+    return { n, all }
+  }
+  it('爆紅類別的飲料賣得更多，整體杯數也增加', () => {
+    const base = cups(undefined, 'd9')
+    const hot = cups('juice', 'd9')
+    expect(hot.n).toBeGreaterThan(base.n * 1.3)
+    expect(hot.all).toBeGreaterThan(base.all)
+  })
+  it('菜單沒有爆紅類別的飲料時，沒有人潮加成', () => {
+    const s = startDay(config({ trend: 'slush' }), seeded(1))
+    expect(s.config.trafficMult).toBeUndefined()
+    expect(startDay(config({ trend: 'tea' }), seeded(1)).config.trafficMult).toBeGreaterThan(1)
+  })
+})

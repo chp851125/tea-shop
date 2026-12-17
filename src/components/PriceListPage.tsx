@@ -15,6 +15,8 @@ import {
   type Drink,
   type DrinkCategory,
 } from '../game/drinks'
+import { signatureBonus, type Signature } from '../game/signature'
+import { SIGNATURE_BONUS_MAX } from '../data/trends'
 import ConfirmDialog from './ConfirmDialog'
 import './PriceListPage.css'
 
@@ -29,6 +31,11 @@ interface Props {
   onRename: (id: string, name: string) => void
   onPrice: (id: string, price: number) => void
   onListed: (id: string, listed: boolean) => void
+  /** 今天爆紅的飲料類別 */
+  trend?: DrinkCategory
+  signature: Signature | null
+  /** 指定招牌（null 取消） */
+  onSignature: (id: string | null) => void
   onRemove: (id: string) => void
 }
 
@@ -80,9 +87,10 @@ function PriceField({ drink, onPrice }: { drink: Drink; onPrice: (id: string, pr
   )
 }
 
-export default function PriceListPage({ drinks, level, month, onRename, onPrice, onListed, onRemove }: Props) {
+export default function PriceListPage({ drinks, level, month, onRename, onPrice, onListed, trend, signature, onSignature, onRemove }: Props) {
   const [tab, setTab] = useState<DrinkCategory | 'all'>('all')
   const [deleting, setDeleting] = useState<Drink | undefined>()
+  const [swapping, setSwapping] = useState<Drink | undefined>()
   const shown = drinks.filter((d) => tab === 'all' || drinkCategory(d.mix) === tab)
   const count = listedCount(drinks, level, month)
   const limit = maxListed(level)
@@ -95,6 +103,9 @@ export default function PriceListPage({ drinks, level, month, onRename, onPrice,
           上架 {count} / {limit}（店鋪 LV{level}）
         </div>
       </header>
+      <p className="muted">
+        招牌：{signature ? `「${drinks.find((d) => d.id === signature.drinkId)?.name}」已賣 ${signature.cups} 杯，口碑加成 +${signatureBonus(signature).toFixed(1)}（上限 +${SIGNATURE_BONUS_MAX}；需上架中才生效，更換招牌會重新累積）` : '尚未指定。指定 1 杯，賣越多口碑加成越高。'}
+      </p>
       <div className="chips">
         <button className={'chip' + (tab === 'all' ? ' on' : '')} onClick={() => setTab('all')}>
           全部（{drinks.length}）
@@ -135,6 +146,8 @@ export default function PriceListPage({ drinks, level, month, onRename, onPrice,
                 <tr key={d.id} className={on ? 'on' : ''}>
                   <td>
                     <NameField key={d.name} drink={d} drinks={drinks} onRename={onRename} />
+                    {signature?.drinkId === d.id && <span className="pl-on">⭐ 招牌 </span>}
+                    {trend && drinkCategory(d.mix) === trend && <span className="pl-on">🔥 流行中</span>}
                     <div className="pl-recipe">{recipeText(d)}</div>
                   </td>
                   <td>${cost.toFixed(1)}</td>
@@ -164,6 +177,11 @@ export default function PriceListPage({ drinks, level, month, onRename, onPrice,
                         上架
                       </button>
                     )}
+                    {signature?.drinkId === d.id ? (
+                      <button onClick={() => onSignature(null)}>取消招牌</button>
+                    ) : (
+                      <button onClick={() => (signature && signature.cups > 0 ? setSwapping(d) : onSignature(d.id))}>設為招牌</button>
+                    )}
                     <button className="danger" onClick={() => setDeleting(d)}>
                       刪除
                     </button>
@@ -175,6 +193,18 @@ export default function PriceListPage({ drinks, level, month, onRename, onPrice,
         </table>
       )}
 
+      {swapping && (
+        <ConfirmDialog
+          title="更換招牌"
+          message={`改以「${swapping.name}」為招牌後，目前累積的 ${signature?.cups ?? 0} 杯會歸零，重新累積。確定要更換嗎？`}
+          confirmText="更換"
+          onCancel={() => setSwapping(undefined)}
+          onConfirm={() => {
+            onSignature(swapping.id)
+            setSwapping(undefined)
+          }}
+        />
+      )}
       {deleting && (
         <ConfirmDialog
           title="刪除飲料"
