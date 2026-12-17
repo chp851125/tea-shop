@@ -3,6 +3,7 @@ import MixingPage from './components/MixingPage'
 import PriceListPage from './components/PriceListPage'
 import RecipeBookPage from './components/RecipeBookPage'
 import BackpackPage from './components/BackpackPage'
+import MarketingPage from './components/MarketingPage'
 import ShopPage from './components/ShopPage'
 import StatsPage from './components/StatsPage'
 import ConfirmDialog from './components/ConfirmDialog'
@@ -18,6 +19,8 @@ import type { MixState } from './game/mixing'
 import { appendRecord, currentMonthRevenue, levelProgress, type DayRecord } from './game/report'
 import { daysLeft, endReason, type GameData } from './game/run'
 import { toSave } from './game/save'
+import { applyRepDelta, mergeMods, nextCleanliness, nextHeat, planCost, planEffects, type Plan } from './game/marketing'
+import { pay } from './game/finance'
 import { consumeBuffs, rollStock, unlockedSet, type ShopState } from './game/shop'
 import { checkLevelUp, nextFame, nextReputation, operatingMods } from './game/upgrade'
 import UpgradeDialog from './components/UpgradeDialog'
@@ -25,7 +28,7 @@ import type { RecipeBook } from './game/tasting'
 import './App.css'
 import './components/Title.css'
 
-type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats' | 'shop' | 'backpack'
+type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats' | 'shop' | 'backpack' | 'marketing'
 
 type Screen = { kind: 'title' } | { kind: 'game'; data: GameData; id: number }
 
@@ -63,6 +66,8 @@ interface Parts {
   wallet: Wallet
   shop: ShopState
   world: World
+  cleanliness: number
+  plan: Plan
 }
 
 function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
@@ -81,7 +86,9 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const [reputation, setReputation] = useState(initial.reputation)
   // 剛升級時顯示解鎖內容
   const [upgraded, setUpgraded] = useState<number | null>(null)
-  const progress = levelProgress(level, { monthRevenue: currentMonthRevenue(history), fame, reputation, cleanliness: null })
+  const [cleanliness, setCleanliness] = useState(initial.cleanliness)
+  const [plan, setPlan] = useState<Plan>(initial.plan)
+  const progress = levelProgress(level, { monthRevenue: currentMonthRevenue(history), fame, reputation, cleanliness })
   // 現金、欠款天數、破產；商店狀態
   const [wallet, setWallet] = useState<Wallet>(initial.wallet)
   const [shop, setShop] = useState<ShopState>(initial.shop)
@@ -90,7 +97,8 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const patchWorld = useCallback((patch: Partial<World>) => setWorld((w) => ({ ...w, ...patch })), [])
   const [phase, setPhase] = useState<Phase>('before')
   const unlocked = useMemo(() => unlockedSet(shop), [shop])
-  const modifiers = useMemo(() => operatingMods(shop), [shop])
+  const effects = useMemo(() => planEffects(plan, 'residential'), [plan])
+  const modifiers = useMemo(() => mergeMods(operatingMods(shop), effects), [shop, effects])
   const nextId = useRef(initial.nextDrinkId)
 
   // 結束判定與結束畫面
@@ -99,7 +107,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const left = daysLeft(config, history)
 
   // 存檔：只有按「儲存」才寫入。未存檔 = 目前任何一部分狀態與上次存檔／讀檔時不是同一份。
-  const parts: Parts = { book, drinks, level, fame, reputation, month, history, wallet, shop, world }
+  const parts: Parts = { book, drinks, level, fame, reputation, month, history, wallet, shop, world, cleanliness, plan }
   const savedParts = useRef<Parts>(parts)
   const [, bump] = useState(0)
   const dirty = (Object.keys(parts) as (keyof Parts)[]).some((k) => parts[k] !== savedParts.current[k])
@@ -125,6 +133,8 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
       history,
       wallet,
       shop,
+      cleanliness,
+      plan,
     }
     return toSave(game, Date.now())
   }
@@ -152,13 +162,17 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const applyDayOrders = (orders: readonly Order[], record: Omit<DayRecord, 'dayIndex' | 'monthIndex'>) => {
     const newHistory = appendRecord(history, record)
     setHistory(newHistory)
-    setWallet((w) => settleWallet(w, record.net))
-    // 知名度、口碑成長，再判斷是否升級（一次最多升一級；清潔度系統尚未做，暫不計）
-    const newFame = nextFame(fame, record)
-    const newRep = nextReputation(reputation, record)
+    // 行銷與維護費開店時已先扣，這裡只入帳其餘的淨利
+    setWallet((w) => settleWallet(w, record.net + (record.promo ?? 0)))
+    // 知名度、口碑成長（含行銷），清潔度與行銷熱度更新，再判斷是否升級（一次最多升一級）
+    const newFame = nextFame(fame, record, effects.fameGain)
+    const newRep = applyRepDelta(nextReputation(reputation, record), effects)
+    const newClean = nextCleanliness(cleanliness, record.visitors, effects)
     setFame(newFame)
     setReputation(newRep)
-    const up = checkLevelUp(level, { monthRevenue: currentMonthRevenue(newHistory), fame: newFame, reputation: newRep, cleanliness: null })
+    setCleanliness(newClean)
+    setPlan(nextHeat)
+    const up = checkLevelUp(level, { monthRevenue: currentMonthRevenue(newHistory), fame: newFame, reputation: newRep, cleanliness: newClean })
     if (up !== undefined) {
       setLevel(up)
       setUpgraded(up)
@@ -196,6 +210,9 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
         <button className={page === 'book' ? 'on' : ''} onClick={() => setPage('book')}>
           配方冊（{book.size}）
         </button>
+        <button className={page === 'marketing' ? 'on' : ''} onClick={() => setPage('marketing')}>
+          行銷維護
+        </button>
         <button className={page === 'shop' ? 'on' : ''} onClick={() => setPage('shop')}>
           商店
         </button>
@@ -220,7 +237,12 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
           progress={progress}
           wallet={wallet}
           modifiers={modifiers}
-          onShopOpen={() => setShop(consumeBuffs)}
+          cleanliness={cleanliness}
+          promoCost={planCost(plan)}
+          onShopOpen={(promoCost) => {
+            setShop(consumeBuffs)
+            if (promoCost > 0) setWallet((w) => pay(w, promoCost) ?? w)
+          }}
           world={world}
           onWorld={patchWorld}
           onPhase={setPhase}
@@ -266,6 +288,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
           }}
         />
       )}
+      {page === 'marketing' && <MarketingPage plan={plan} onChange={setPlan} cleanliness={cleanliness} wallet={wallet} locked={phase !== 'before'} />}
       {page === 'backpack' && <BackpackPage shop={shop} onChange={setShop} />}
       {page === 'book' && <RecipeBookPage book={book} />}
       {page === 'stats' && <StatsPage history={history} level={level} progress={progress} />}

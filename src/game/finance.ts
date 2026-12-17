@@ -13,6 +13,8 @@ export interface Wallet {
 export interface DailyFees {
   salary: number
   rent: number
+  /** 行銷與維護費：開店時已先扣現金，這裡只用來算當天淨利 */
+  promo?: number
 }
 
 export function newWallet(cash: number): Wallet {
@@ -24,9 +26,9 @@ export function dailyFees(districtId: DistrictId): DailyFees {
   return { salary: STARTER_STAFF_COUNT * STARTER_WAGE, rent: DAILY_RENT[districtId] }
 }
 
-/** 淨利 = 營收 − 原料成本 − 薪水 − 租金。 */
+/** 淨利 = 營收 − 原料成本 − 薪水 − 租金 − 行銷與維護費。 */
 export function netProfit(revenue: number, cost: number, fees: DailyFees): number {
-  return revenue - cost - fees.salary - fees.rent
+  return revenue - cost - fees.salary - fees.rent - (fees.promo ?? 0)
 }
 
 /** 日結算入帳：現金加上淨利；結算後現金為負則欠款天數 +1，回到 0 以上歸零；連續到寬限天數即破產。 */

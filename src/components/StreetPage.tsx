@@ -6,7 +6,7 @@ import { CUSTOMER_SEGMENTS } from '../data/customers'
 import { WEATHER_NAMES, type Weather } from '../data/weather'
 import { nextDate, weekdayName } from '../game/calendar'
 import { effectiveSpeed, formatClock, hourOf, isNight, stepsFor, type Speed } from '../game/clock'
-import type { OperatingMods } from '../game/upgrade'
+import type { DayMods } from '../game/marketing'
 import { finishDay, recruit, startDay, tick, type DayState, type Order, type Regular } from '../game/day'
 import type { Drink } from '../game/drinks'
 import { buildMenu } from '../game/order'
@@ -72,9 +72,12 @@ interface Props {
   /** 現金與欠款狀態（由 App 持有；打烊後 App 會入帳當日淨利） */
   wallet: Wallet
   /** 道具與設備帶來的營業加成（永久道具＋已使用的暫時道具＋設備階數），開店時套用 */
-  modifiers: OperatingMods
-  /** 開店時通知外層消耗待生效的暫時道具 */
-  onShopOpen: () => void
+  modifiers: DayMods
+  /** 清潔度（顯示用）、今天的行銷與維護費（開店時扣） */
+  cleanliness: number
+  promoCost: number
+  /** 開店時通知外層：消耗待生效的暫時道具、扣行銷與維護費 */
+  onShopOpen: (promoCost: number) => void
   world: World
   onWorld: (patch: Partial<World>) => void
   /** 營業階段改變時通知外層（只有開店前才能存檔） */
@@ -86,7 +89,7 @@ interface Props {
   onDayFinished: (orders: readonly Order[], record: Omit<DayRecord, 'dayIndex' | 'monthIndex'>) => void
 }
 
-export default function StreetPage({ active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, modifiers, onShopOpen, world, onWorld, onPhase, ended, onShowEnd, onDayFinished }: Props) {
+export default function StreetPage({ active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, modifiers, cleanliness, promoCost, onShopOpen, world, onWorld, onPhase, ended, onShowEnd, onDayFinished }: Props) {
   const [phase, setPhase] = useState<Phase>('before')
   const [userSpeed, setUserSpeed] = useState<Speed>('normal')
   const { date, weather, regulars, nextRegularId } = world
@@ -98,6 +101,8 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
   const reactionsRef = useRef<Reaction[]>([])
   const leaveSeenRef = useRef(0)
   const keyRef = useRef(1)
+  /** 今天開店時扣的行銷與維護費（打烊算淨利用） */
+  const promoPaidRef = useRef(0)
   const live = useRef({ active, phase, userSpeed, regulars, nextRegularId, date, weather, onDayFinished, onWorld })
   live.current = { active, phase, userSpeed, regulars, nextRegularId, date, weather, onDayFinished, onWorld }
   useEffect(() => onPhase(phase), [phase, onPhase])
@@ -111,7 +116,7 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
     const res = finishDay(s, Math.random)
     const L = live.current
     L.onWorld({ regulars: res.regulars, nextRegularId: res.nextRegularId })
-    L.onDayFinished(s.orders, buildDayRecord(s, { month: s.config.month, day: L.date.day, weekday: L.date.weekday, weather: L.weather }, dailyFees('residential')))
+    L.onDayFinished(s.orders, buildDayRecord(s, { month: s.config.month, day: L.date.day, weekday: L.date.weekday, weather: L.weather }, { ...dailyFees('residential'), promo: promoPaidRef.current }))
     setPhase('closed')
   }
 
@@ -163,7 +168,8 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
       { districtId: 'residential', month, weather, level, fame, reputation, drinks, regulars, nextRegularId, ...modifiers },
       Math.random,
     )
-    onShopOpen()
+    promoPaidRef.current = promoCost
+    onShopOpen(promoCost)
     dayRef.current = s
     carryRef.current = 0
     leaveSeenRef.current = 0
@@ -198,6 +204,7 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
   const cash = wallet.cash + (phase === 'open' ? profitSoFar : 0)
   const fees = dailyFees('residential')
   const left = graceLeft(wallet)
+  const canAffordPromo = promoCost <= 0 || wallet.cash >= promoCost
   const orderOf = (customerId: number) => s?.orders.find((o) => o.customerId === customerId)
   const sel = selected !== null ? { order: orderOf(selected), leave: s?.leaves.find((l) => l.customerId === selected) } : null
   const exits = s ? s.orders.filter((o) => nowF - (o.at + s.serviceSec) >= 0 && nowF - (o.at + s.serviceSec) < EXIT_SEC) : []
@@ -223,6 +230,7 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
         <span>💰 <b>${Math.round(cash)}</b></span>
         <span>口碑 <b>{reputation}</b></span>
         <span>知名度 <b>{fame}</b></span>
+        <span>清潔度 <b>{Math.round(cleanliness)}</b></span>
         <span className="dim">LV{level}</span>
         {night && <span className="st-night">🌙 夜晚</span>}
         <span className="st-speed">
@@ -390,8 +398,12 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
             {menu.length === 0 && <span className="st-warn">（請先到「調配」存入飲料，並在「價目表」上架）</span>}
           </div>
           <p>
-            <button className="st-primary" disabled={menu.length === 0} onClick={openShop}>開店</button>
+            <button className="st-primary" disabled={menu.length === 0 || !canAffordPromo} onClick={openShop}>開店</button>
           </p>
+          <div className="dim">
+            行銷與維護費 ${promoCost}（開店時扣）；到「行銷維護」頁調整。
+            {!canAffordPromo && <span className="st-warn">　現金不足以支付，請減少項目。</span>}
+          </div>
           <div className="dim">
             每日打烊結算：原料成本、薪水 ${fees.salary}、租金 ${fees.rent}（固定支出 ${fees.salary + fees.rent}）。
             現金結算後為負，連續 {GRACE_DAYS} 天即破產。

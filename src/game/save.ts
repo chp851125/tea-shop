@@ -4,6 +4,8 @@ import { BASE_TEAS, INGREDIENTS, METHODS } from '../data/ingredients'
 import { MAX_LEVEL } from '../data/levels'
 import { SAVE_KEY, SAVE_SLOTS, SAVE_VERSION, SHOP_NAME_MAX, TERMS } from '../data/run'
 import { WEATHER_NAMES } from '../data/weather'
+import { MAINTENANCE, MARKETING, MAX_MARKETING, START_CLEANLINESS } from '../data/marketing'
+import type { Plan } from './marketing'
 import type { GameData } from './run'
 
 // 存檔：5 個存檔格放在同一個 localStorage key（SAVE_KEY）。
@@ -49,6 +51,8 @@ const INGREDIENT_IDS = new Set(INGREDIENTS.map((i) => i.id))
 const METHOD_IDS = new Set(METHODS.map((m) => m.id))
 const TASTE_KEYS = ['sweet', 'sour', 'bitter', 'rich', 'aroma']
 const PORTIONS = ['less', 'normal', 'more']
+const MARKETING_IDS = new Set(MARKETING.map((m) => m.id))
+const MAINTENANCE_IDS = new Set(MAINTENANCE.map((m) => m.id))
 const DAY_NUM_FIELDS = ['visitors', 'cups', 'revenue', 'cost', 'profit', 'salary', 'rent', 'net', 'margin', 'averageScore', 'abandoned', 'noBuy']
 
 function validDrink(d: unknown): boolean {
@@ -70,6 +74,7 @@ function validRecord(r: unknown): boolean {
   if (!isInt(r.dayIndex, 1, 1e6) || !isInt(r.monthIndex, 1, 1e6) || !isInt(r.month, 1, 12) || !isInt(r.day, 1, 31) || !isInt(r.weekday, 0, 6)) return false
   if (!isStr(r.weather) || !(r.weather in WEATHER_NAMES)) return false
   if (!DAY_NUM_FIELDS.every((k) => isNum(r[k]))) return false
+  if (r.promo !== undefined && !isNum(r.promo)) return false
   return isObj(r.perDrink) && Object.values(r.perDrink).every((d) => isObj(d) && isStr(d.name) && isNum(d.cups) && isNum(d.revenue) && isNum(d.scoreSum))
 }
 
@@ -85,6 +90,17 @@ function validShop(s: unknown): boolean {
   if (!isObj(s.survey) || !Object.values(s.survey).every(isStrArr)) return false
   const st = s.stock
   return isObj(st) && isNum(st.day) && isStrArr(st.goods) && isStrArr(st.items)
+}
+
+function validPlan(p: unknown): p is Plan {
+  if (!isObj(p) || !isStrArr(p.marketing) || !isStrArr(p.maintenance) || !isNumRecord(p.heat)) return false
+  return (
+    p.marketing.length <= MAX_MARKETING &&
+    new Set(p.marketing).size === p.marketing.length &&
+    p.marketing.every((id) => MARKETING_IDS.has(id)) &&
+    new Set(p.maintenance).size === p.maintenance.length &&
+    p.maintenance.every((id) => MAINTENANCE_IDS.has(id))
+  )
 }
 
 /** 驗證一個存檔格的內容；通過回傳 SaveData，否則 undefined（不丟例外）。 */
@@ -108,7 +124,12 @@ export function parseSave(raw: unknown): SaveData | undefined {
   const fame = raw.fame === undefined ? START_FAME : raw.fame
   const reputation = raw.reputation === undefined ? START_REPUTATION : raw.reputation
   if (!isNum(fame) || fame < 0 || !isNum(reputation) || reputation < 0 || reputation > 100) return undefined
-  return { ...raw, fame, reputation } as unknown as SaveData
+  // 清潔度、行銷維護設定也是後來加的欄位：舊存檔沒有就用開局值
+  const cleanliness = raw.cleanliness === undefined ? START_CLEANLINESS : raw.cleanliness
+  if (!isNum(cleanliness) || cleanliness < 0 || cleanliness > 100) return undefined
+  const plan = raw.plan === undefined ? { marketing: [], maintenance: [], heat: {} } : raw.plan
+  if (!validPlan(plan)) return undefined
+  return { ...raw, fame, reputation, cleanliness, plan } as unknown as SaveData
 }
 
 // ---------- 讀寫 ----------
