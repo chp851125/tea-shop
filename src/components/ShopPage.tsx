@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CUSTOMER_SEGMENTS } from '../data/customers'
 import { EQUIPMENT, ITEM_CATEGORY_LABEL, SHOP_ITEMS, SURVEY_COST, SURVEY_REVEAL_COUNT } from '../data/economy'
 import { inSeason } from '../game/mixing'
+import { equipmentTierText } from '../game/upgrade'
 import { INGREDIENTS } from '../data/ingredients'
 import type { Wallet } from '../game/finance'
 import {
@@ -140,7 +141,7 @@ export default function ShopPage({ wallet, shop, level, month, onChange }: Props
 
       {tab === 'equipment' && (
         <section>
-          <p className="dim">固定清單。一般設備 2 階需 LV2、3 階需 LV4；制服共 5 階，每個店鋪等級解鎖一階。效果會在店鋪升級與員工系統完成後接上。</p>
+          <p className="dim">固定清單。一般設備 2 階需 LV2、3 階需 LV4；制服共 5 階，每個店鋪等級解鎖一階。購買後下次開店就生效。</p>
           <div className="shop-grid">
             {EQUIPMENT.map((def) => {
               const tier = equipmentTier(shop, def.id)
@@ -152,6 +153,8 @@ export default function ShopPage({ wallet, shop, level, month, onChange }: Props
                     {def.name}　第 {tier} / {def.tiers.length} 階
                   </div>
                   <div className="shop-desc">{def.effect}</div>
+                  <div className="shop-sub">目前：{equipmentTierText(def.id, tier)}</div>
+                  {next && <div className="shop-sub">下一階：{equipmentTierText(def.id, next.tier)}</div>}
                   {next ? (
                     <button disabled={!levelOk || !canPay(next.price)} onClick={() => apply(buyEquipment(wallet, shop, level, def.id))}>
                       {levelOk ? `升到第 ${next.tier} 階 ${money(next.price)}` : `第 ${next.tier} 階需 LV${next.level}`}

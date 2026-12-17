@@ -1,4 +1,4 @@
-import { START_CASH } from '../data/business'
+import { START_CASH, START_FAME, START_REPUTATION } from '../data/business'
 import { DEFAULT_SHOP_NAME, SHOP_NAME_MAX, TERMS, type TermId } from '../data/run'
 import type { Weather } from '../data/weather'
 import { MAX_LEVEL } from '../data/levels'
@@ -24,6 +24,8 @@ export interface RunConfig {
 export interface GameData {
   config: RunConfig
   level: number
+  fame: number
+  reputation: number
   month: number
   date: { day: number; weekday: number }
   weather: Weather
@@ -60,6 +62,8 @@ export function newGame(config: RunConfig, rng: Rng): GameData {
   return {
     config: cfg,
     level: 1,
+    fame: START_FAME,
+    reputation: START_REPUTATION,
     month: cfg.startMonth,
     date: { day: 1, weekday: 1 },
     weather: rollWeather(cfg.startMonth, rng),

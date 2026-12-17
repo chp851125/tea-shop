@@ -29,6 +29,15 @@ describe('parseSave', () => {
     expect('version' in g).toBe(false)
     expect(g.config.shopName).toBe('測試茶舖')
   })
+  it('舊存檔沒有知名度、口碑時用開局值補上；數值不合理則視為損毀', () => {
+    const { fame: _f, reputation: _r, ...old } = save()
+    const p = parseSave(old)
+    expect(p?.fame).toBe(10)
+    expect(p?.reputation).toBe(20)
+    expect(parseSave({ ...save(), reputation: 101 })).toBeUndefined()
+    expect(parseSave({ ...save(), fame: -1 })).toBeUndefined()
+    expect(parseSave({ ...save(), fame: 250, reputation: 55 })?.fame).toBe(250)
+  })
   it.each([
     ['非物件', 42],
     ['null', null],
