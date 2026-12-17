@@ -445,3 +445,16 @@ describe('流行風潮對營業的影響', () => {
     expect(startDay(config({ trend: 'tea' }), seeded(1)).config.trafficMult).toBeGreaterThan(1)
   })
 })
+
+describe('事件對營業的影響', () => {
+  it('原料漲價：每杯成本變高，菜單的建議售價不變', () => {
+    const a = startDay(config(), seeded(1))
+    const b = startDay(config({ costMult: 1.3 }), seeded(1))
+    expect(b.menu[0].cost).toBeCloseTo(a.menu[0].cost * 1.3)
+    expect(b.menu[0].reference).toBe(a.menu[0].reference)
+  })
+  it('氣溫修正會帶進營業設定', () => {
+    const cold = startDay(config({ month: 12, tempShift: -6 }), seeded(2))
+    expect(cold.config.tempShift).toBe(-6)
+  })
+})

@@ -161,11 +161,11 @@ export interface MaintenanceDef {
 
 export const MAINTENANCE: readonly MaintenanceDef[] = [
   { id: 'cleaning', name: '清潔', cost: 40, effect: `每天清潔度 +${CLEAN_GAIN}（客人越多越髒；清潔度是升級條件之一）`, ready: true, cleanGain: CLEAN_GAIN },
-  { id: 'fire', name: '消防', cost: 30, effect: '降低火災機率（火災事件加入後生效）', ready: false },
-  { id: 'security', name: '保全', cost: 40, effect: '降低偷竊機率（偷竊事件加入後生效）', ready: false },
-  { id: 'repair', name: '設備保養', cost: 50, effect: '降低設備故障機率（故障事件加入後生效）', ready: false },
-  { id: 'water', name: '濾水', cost: 40, effect: '茶味更好：口味分 +0.3', ready: true, tasteBonus: 0.3 },
-  { id: 'pest', name: '除蟲', cost: 30, effect: '降低衛生稽查被罰的機率（稽查事件加入後生效）', ready: false },
+  { id: 'fire', name: '消防', cost: 30, effect: '火災發生的機率降為 15%', ready: true },
+  { id: 'security', name: '保全', cost: 40, effect: '偷竊發生的機率降為 20%', ready: true },
+  { id: 'repair', name: '設備保養', cost: 50, effect: '設備故障發生的機率降為 25%', ready: true },
+  { id: 'water', name: '濾水', cost: 40, effect: '茶味更好：口味分 +0.3；停水、食安新聞的傷害減輕', ready: true, tasteBonus: 0.3 },
+  { id: 'pest', name: '除蟲', cost: 30, effect: '衛生稽查被罰的機率降為 35%；食安新聞的傷害減輕', ready: true },
   { id: 'aircon', name: '冷氣', cost: 60, effect: '排隊更舒服：客人耐心 ×1.15', ready: true, patienceMult: 1.15 },
-  { id: 'insurance', name: '保險', cost: 70, effect: '降低事件造成的損失（事件加入後生效）', ready: false },
+  { id: 'insurance', name: '保險', cost: 70, effect: '火災、偷竊、故障、颱風、停電、客訴等事件的現金損失減半', ready: true },
 ]

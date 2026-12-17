@@ -55,11 +55,11 @@ describe('設定', () => {
     p = must(toggleMarketing(p, 'flyer'))
     expect(must(toggleMarketing(p, 'discount')).marketing).toEqual(['signboard', 'discount'])
   })
-  it('維護不限數量；尚未接上的不能選；不存在的不能選', () => {
+  it('維護不限數量；不存在的不能選', () => {
     let p = newPlan()
     for (const m of MAINTENANCE.filter((x) => x.ready)) p = must(toggleMaintenance(p, m.id))
     expect(p.maintenance.length).toBe(MAINTENANCE.filter((x) => x.ready).length)
-    expect(toggleMaintenance(newPlan(), 'fire').ok).toBe(false)
+    expect(toggleMaintenance(newPlan(), 'fire').ok).toBe(true)
     expect(toggleMaintenance(newPlan(), 'nope').ok).toBe(false)
     expect(toggleMarketing(newPlan(), 'nope').ok).toBe(false)
   })

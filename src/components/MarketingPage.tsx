@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CLEAN_BASE_DECAY, CLEAN_PER_VISITOR, MAINTENANCE, MARKETING, MAX_MARKETING } from '../data/marketing'
 import type { Wallet } from '../game/finance'
+import type { EventView } from '../game/events'
 import { overuseStrength, planCost, toggleMaintenance, toggleMarketing, type Plan, type PlanResult } from '../game/marketing'
 import './MarketingPage.css'
 
@@ -13,10 +14,12 @@ interface Props {
   wallet: Wallet
   /** 營業中或打烊後鎖定；隔天開店前才能改 */
   locked: boolean
+  /** 今天的事件徵兆（開店前）；有的話標出能擋它的維護項目 */
+  event?: EventView | null
 }
 
 /** 行銷與維護：開店前設定，開店時扣當日費用，營業中不能更改。 */
-export default function MarketingPage({ plan, onChange, cleanliness, wallet, locked }: Props) {
+export default function MarketingPage({ plan, onChange, cleanliness, wallet, locked, event }: Props) {
   const [msg, setMsg] = useState('')
   const cost = planCost(plan)
   const apply = (r: PlanResult) => {
@@ -41,6 +44,15 @@ export default function MarketingPage({ plan, onChange, cleanliness, wallet, loc
       <div className="dim">
         設定會沿用到你改掉為止。清潔度每天 −{CLEAN_BASE_DECAY}，每位進店客人再 −{CLEAN_PER_VISITOR}，選「清潔」維護才會回升；店鋪升級有清潔度門檻。
       </div>
+      {event && (
+        <div className={`mk-event ${event.kind}`}>
+          <b>
+            {event.icon} 今日事件：{event.name}
+          </b>
+          　{event.text}
+          {event.guards.length > 0 && <div>相關維護：{event.guards.map((g) => `${g.name}${g.on ? ' ✓' : ''}`).join('、')}（卡片上有 ⚡ 標記）</div>}
+        </div>
+      )}
       {locked && <div className="mk-msg bad">營業中（或今天已打烊）不能更改，進入隔天、開店前才能調整。</div>}
       {msg && <div className="mk-msg bad">{msg}</div>}
 
@@ -77,6 +89,7 @@ export default function MarketingPage({ plan, onChange, cleanliness, wallet, loc
             <div key={m.id} className={`mk-card${on ? ' on' : ''}${m.ready ? '' : ' off'}`}>
               <div className="mk-name">
                 {m.name} <span className="mk-cost">{money(m.cost)}／日</span>
+                {event?.guards.some((g) => g.id === m.id) && <span title="今天的事件與這項維護有關"> ⚡</span>}
               </div>
               <div className="mk-line">✔ {m.effect}</div>
               <button disabled={locked || (!m.ready && !on)} onClick={() => apply(toggleMaintenance(plan, m.id))}>

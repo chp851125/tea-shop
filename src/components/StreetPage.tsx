@@ -6,7 +6,7 @@ import { CUSTOMER_SEGMENTS } from '../data/customers'
 import { WEATHER_NAMES, type Weather } from '../data/weather'
 import { nextDate, weekdayName } from '../game/calendar'
 import { effectiveSpeed, formatClock, hourOf, isNight, stepsFor, type Speed } from '../game/clock'
-import type { DayMods } from '../game/marketing'
+import type { EventedMods, EventView } from '../game/events'
 import { finishDay, recruit, startDay, tick, type DayState, type Order, type Regular } from '../game/day'
 import type { Drink, DrinkCategory } from '../game/drinks'
 import { buildMenu } from '../game/order'
@@ -74,7 +74,7 @@ interface Props {
   /** 現金與欠款狀態（由 App 持有；打烊後 App 會入帳當日淨利） */
   wallet: Wallet
   /** 道具與設備帶來的營業加成（永久道具＋已使用的暫時道具＋設備階數），開店時套用 */
-  modifiers: DayMods
+  modifiers: EventedMods
   /** 今天爆紅的飲料類別（流行風潮） */
   trend?: DrinkCategory
   /** 清潔度（顯示用）、今天的行銷與維護費（開店時扣） */
@@ -83,6 +83,10 @@ interface Props {
   /** 開店時通知外層：消耗待生效的暫時道具、扣行銷與維護費 */
   onShopOpen: (promoCost: number) => void
   world: World
+  /** 換日時抽事件；可能改天氣（颱風），回傳最後的天氣 */
+  onNewDay: (month: number, weather: Weather) => Weather
+  /** 開店前的事件徵兆 */
+  event: EventView | null
   onWorld: (patch: Partial<World>) => void
   /** 營業階段改變時通知外層（只有開店前才能存檔） */
   onPhase: (phase: Phase) => void
@@ -97,7 +101,7 @@ interface Props {
   onDayFinished: (orders: readonly Order[], record: Omit<DayRecord, 'dayIndex' | 'monthIndex'>) => void
 }
 
-export default function StreetPage({ active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, modifiers, trend, cleanliness, promoCost, staff, crewNames, staffWarnings, onShopOpen, world, onWorld, onPhase, ended, onShowEnd, onDayFinished }: Props) {
+export default function StreetPage({ active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, modifiers, trend, cleanliness, promoCost, staff, crewNames, staffWarnings, onShopOpen, world, onWorld, onNewDay, event, onPhase, ended, onShowEnd, onDayFinished }: Props) {
   const [phase, setPhase] = useState<Phase>('before')
   const [userSpeed, setUserSpeed] = useState<Speed>('normal')
   const { date, weather, regulars, nextRegularId } = world
@@ -189,7 +193,8 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
   const nextDay = () => {
     const d = nextDate({ month, day: date.day, weekday: date.weekday })
     if (d.month !== month) onMonthChange(d.month)
-    onWorld({ date: { day: d.day, weekday: d.weekday }, weather: rollWeather(d.month, Math.random) })
+    const w = onNewDay(d.month, rollWeather(d.month, Math.random))
+    onWorld({ date: { day: d.day, weekday: d.weekday }, weather: w })
     dayRef.current = null
     setSelected(null)
     setPhase('before')
@@ -409,6 +414,21 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
             今日預報：{WEATHER_ICON[weather]} {WEATHER_NAMES[weather]}｜目前可賣 {menu.length} 杯
             {menu.length === 0 && <span className="st-warn">（請先到「調配」存入飲料，並在「價目表」上架）</span>}
           </div>
+          {event && (
+            <div className={`st-event ${event.kind}`}>
+              <b>
+                {event.icon} {event.status === 'ongoing' ? '事件進行中' : '徵兆'}：{event.name}
+              </b>
+              <div>{event.text}</div>
+              {event.guards.length > 0 && (
+                <div className="dim">
+                  可以擋住或減輕的維護（到「行銷維護」頁選）：
+                  {event.guards.map((g) => `${g.name}${g.on ? ' ✓' : ''}`).join('、')}
+                  {event.status === 'incoming' && event.chance < 1 && `　→ 目前設定下，事件發生的機率約 ${Math.round(event.chance * 100)}%`}
+                </div>
+              )}
+            </div>
+          )}
           {staffWarnings.map((w) => (
             <div key={w} className="st-warn">
               ⚠ {w}（到「員工」頁調整）

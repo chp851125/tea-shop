@@ -8,6 +8,8 @@ import { MAINTENANCE, MARKETING, MAX_MARKETING, START_CLEANLINESS } from '../dat
 import type { Plan } from './marketing'
 import type { GameData } from './run'
 import { newTrend } from './trends'
+import { EVENTS } from '../data/events'
+import { newEvents } from './events'
 import { TREND_CATEGORY_LEVEL } from '../data/trends'
 import { MAX_STAFF } from '../data/recruit'
 import { POSTS, STAFF_MAX_LEVEL, STARTERS, FATIGUE_MAX, type PostId } from '../data/staff'
@@ -59,6 +61,7 @@ const TASTE_KEYS = ['sweet', 'sour', 'bitter', 'rich', 'aroma']
 const PORTIONS = ['less', 'normal', 'more']
 const MARKETING_IDS = new Set(MARKETING.map((m) => m.id))
 const MAINTENANCE_IDS = new Set(MAINTENANCE.map((m) => m.id))
+const EVENT_IDS = new Set(EVENTS.map((e) => e.id))
 const DAY_NUM_FIELDS = ['visitors', 'cups', 'revenue', 'cost', 'profit', 'salary', 'rent', 'net', 'margin', 'averageScore', 'abandoned', 'noBuy']
 
 function validDrink(d: unknown): boolean {
@@ -81,6 +84,7 @@ function validRecord(r: unknown): boolean {
   if (!isStr(r.weather) || !(r.weather in WEATHER_NAMES)) return false
   if (!DAY_NUM_FIELDS.every((k) => isNum(r[k]))) return false
   if (r.promo !== undefined && !isNum(r.promo)) return false
+  if (r.events !== undefined && !isStrArr(r.events)) return false
   return isObj(r.perDrink) && Object.values(r.perDrink).every((d) => isObj(d) && isStr(d.name) && isNum(d.cups) && isNum(d.revenue) && isNum(d.scoreSum))
 }
 
@@ -114,6 +118,13 @@ function validTrend(t: unknown): boolean {
   if (t.active === null) return true
   const a = t.active
   return isObj(a) && isStr(a.category) && a.category in TREND_CATEGORY_LEVEL && isNum(a.startDay) && isNum(a.endDay) && a.endDay >= a.startDay
+}
+
+function validEvents(e: unknown): boolean {
+  if (!isObj(e) || !isNumRecord(e.last)) return false
+  if (e.today === null) return true
+  const t = e.today
+  return isObj(t) && isStr(t.id) && EVENT_IDS.has(t.id) && isNum(t.startDay) && isNum(t.endDay) && t.endDay >= t.startDay && isNum(t.rand) && t.rand >= 0 && t.rand <= 1
 }
 
 function validSignature(s: unknown, drinks: readonly { id: string }[]): boolean {
@@ -182,11 +193,14 @@ export function parseSave(raw: unknown): SaveData | undefined {
   // 流行風潮、招牌也是後來加的欄位：舊存檔沒有就用開局值
   const trend = raw.trend === undefined ? newTrend() : raw.trend
   const signature = raw.signature === undefined ? null : raw.signature
+  // 隨機事件也是後來加的欄位：舊存檔沒有就當作沒有事件
+  const events = raw.events === undefined ? newEvents() : raw.events
+  if (!validEvents(events)) return undefined
   // 員工名冊也是後來加的欄位：舊存檔沒有就只有開局的基本員工
   const staff = parseStaff(raw.staff === undefined ? [] : raw.staff)
   if (!staff) return undefined
   if (!validTrend(trend) || !validSignature(signature, raw.drinks as { id: string }[])) return undefined
-  return { ...raw, fame, reputation, cleanliness, plan, trend, signature, staff } as unknown as SaveData
+  return { ...raw, fame, reputation, cleanliness, plan, trend, events, signature, staff } as unknown as SaveData
 }
 
 // ---------- 讀寫 ----------

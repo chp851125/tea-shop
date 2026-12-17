@@ -150,3 +150,19 @@ describe('流行風潮與招牌的存檔', () => {
     expect(parseSave({ ...save(), trend: { active: { category: 'bogus', startDay: 1, endDay: 2 }, quietUntil: 0 } })).toBeUndefined()
   })
 })
+
+describe('隨機事件的存檔', () => {
+  it('新局沒有事件；來回後保留進行中的事件', () => {
+    expect(parseSave(JSON.parse(JSON.stringify(save())))?.events).toEqual({ today: null, last: {} })
+    const g = { ...game(), events: { today: { id: 'fire', startDay: 9, endDay: 9, rand: 0.42 }, last: { fire: 9 } } }
+    const p = parseSave(JSON.parse(JSON.stringify(toSave(g, 1))))
+    expect(p?.events.today?.id).toBe('fire')
+    expect(p?.events.last.fire).toBe(9)
+  })
+  it('舊存檔沒有 events 欄位時補預設值；壞資料視為損毀', () => {
+    const { events: _e, ...old } = save()
+    expect(parseSave(old)?.events.today).toBeNull()
+    expect(parseSave({ ...save(), events: { today: { id: '不存在', startDay: 1, endDay: 1, rand: 0.5 }, last: {} } })).toBeUndefined()
+    expect(parseSave({ ...save(), events: { today: { id: 'fire', startDay: 1, endDay: 1, rand: 3 }, last: {} } })).toBeUndefined()
+  })
+})

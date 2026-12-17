@@ -14,3 +14,4 @@
 .daily-report .neg, .neg { color: #b0392b; }
 .dr-bankrupt { margin: 6px 0; padding: 6px 10px; border-radius: 6px; background: #fbe9e5; color: #b0392b; font-size: 13px; }
 .dr-grid.four { grid-template-columns: repeat(5, 1fr); }
+.dr-events { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 6px; background: #fff3d6; }
