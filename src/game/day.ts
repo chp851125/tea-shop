@@ -121,6 +121,26 @@ export interface Order {
   comment: string
 }
 
+/** 客人離開的原因：等太久、看完菜單沒買。 */
+export interface Leave {
+  at: number
+  customerId: number
+  segmentId: string
+  name: string
+  reason: 'abandon' | 'noBuy'
+  /** 離開時在隊伍中的位置（noBuy 為 0，在櫃檯） */
+  queueIndex: number
+}
+
+/** 櫃檯正在服務的客人。 */
+export interface Serving {
+  customer: Customer
+  startedAt: number
+  until: number
+  /** 有買才有訂單（可用 customerId 在 orders 找） */
+  bought: boolean
+}
+
 export interface DayStats {
   /** 走過店門口的路人 */
   passersby: number
@@ -152,6 +172,10 @@ export interface DayState {
   queue: Customer[]
   /** 櫃檯忙到何時 */
   busyUntil: number
+  /** 櫃檯目前的客人（顯示用；結束服務後清空） */
+  serving: Serving | null
+  /** 離開紀錄（顯示表情用） */
+  leaves: Leave[]
   orders: Order[]
   /** 今天預定上門的熟客：到點進隊 */
   scheduled: { at: number; regularId: string }[]
@@ -269,6 +293,8 @@ export function startDay(config: DayConfig, rng: Rng): DayState {
     passersby: [],
     queue: [],
     busyUntil: 0,
+    serving: null,
+    leaves: [],
     orders: [],
     scheduled: [],
     regulars: config.regulars.map((r) => ({ ...r, bored: { ...r.bored } })),
@@ -360,22 +386,32 @@ export function tick(s: DayState, rng: Rng): DayState {
 
   // 等太久離開（櫃檯正在服務的不算在隊伍內）
   const stay: Customer[] = []
-  for (const c of s.queue) {
-    if (s.now - c.arrivedAt > c.patience) s.stats.abandoned++
-    else stay.push(c)
-  }
+  s.queue.forEach((c, i) => {
+    if (s.now - c.arrivedAt > c.patience) {
+      s.stats.abandoned++
+      s.leaves.push({ at: s.now, customerId: c.id, segmentId: c.segmentId, name: c.name, reason: 'abandon', queueIndex: i })
+    } else stay.push(c)
+  })
   s.queue = stay
+
+  if (s.serving && s.serving.until <= s.now) s.serving = null
 
   // 櫃檯
   if (open && s.queue.length > 0 && s.busyUntil <= s.now) {
     const c = s.queue.shift()!
-    s.busyUntil = s.now + serve(s, c, hour, rng)
+    const ordersBefore = s.orders.length
+    const sec = serve(s, c, hour, rng)
+    s.busyUntil = s.now + sec
+    const bought = s.orders.length > ordersBefore
+    s.serving = { customer: c, startedAt: s.now, until: s.busyUntil, bought }
+    if (!bought) s.leaves.push({ at: s.now, customerId: c.id, segmentId: c.segmentId, name: c.name, reason: 'noBuy', queueIndex: 0 })
   }
 
   if (!open) {
     s.stats.leftAtClose += s.queue.length
     s.queue = []
     s.passersby = []
+    s.serving = null
   }
   return s
 }

@@ -1,0 +1,389 @@
+import { useEffect, useReducer, useRef, useState } from 'react'
+import { PASSERBY_LINGER_SEC, START_CASH, START_FAME, START_REPUTATION } from '../data/business'
+import { CUSTOMER_SEGMENTS } from '../data/customers'
+import { WEATHER_NAMES, type Weather } from '../data/weather'
+import { nextDate, weekdayName } from '../game/calendar'
+import { effectiveSpeed, formatClock, hourOf, isNight, stepsFor, type Speed } from '../game/clock'
+import { finishDay, recruit, startDay, summarize, tick, type DayState, type Order, type Regular } from '../game/day'
+import type { Drink } from '../game/drinks'
+import { buildMenu } from '../game/order'
+import { rollWeather } from '../game/weather'
+import './StreetPage.css'
+
+const WEATHER_ICON: Record<Weather, string> = { sunny: '☀️', cloudy: '☁️', rainy: '🌧️' }
+const SEGMENT_NAME = new Map(CUSTOMER_SEGMENTS.map((s) => [s.id, s.name]))
+const STAFF = [
+  { label: '點單配料', x: 76, color: '#e9a23b' },
+  { label: '搖杯調味', x: 86, color: '#5aa0d6' },
+  { label: '封裝收銀', x: 95, color: '#7bbf6a' },
+]
+/** 買完離開的客人在街景停留（營業秒） */
+const EXIT_SEC = 300
+const REACTION_MS = 1800
+const WALK_LANES = [26, 33, 40]
+const QUEUE_Y = 64
+const COUNTER_X = 64
+const QUEUE_HEAD_X = 59
+const MAX_QUEUE_SPAN = 56
+
+const colorOf = (segmentId: string) => {
+  let h = 0
+  for (const ch of segmentId) h = (h * 31 + ch.charCodeAt(0)) % 360
+  return `hsl(${h} 55% 62%)`
+}
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
+const queueX = (i: number, n: number) => QUEUE_HEAD_X - i * Math.min(4.2, MAX_QUEUE_SPAN / Math.max(1, n))
+
+interface Reaction {
+  key: number
+  x: number
+  y: number
+  emoji: string
+  born: number
+}
+
+type Phase = 'before' | 'open' | 'closed'
+
+interface Props {
+  /** 目前是否在營業畫面；其他頁面（調配、價目、配方冊、之後的商店）一律暫停 */
+  active: boolean
+  level: number
+  month: number
+  onMonthChange: (month: number) => void
+  drinks: Drink[]
+  /** 打烊時回報當天所有訂單，讓外層把評分寫進飲料 */
+  onDayFinished: (orders: readonly Order[]) => void
+}
+
+export default function StreetPage({ active, level, month, onMonthChange, drinks, onDayFinished }: Props) {
+  const [phase, setPhase] = useState<Phase>('before')
+  const [userSpeed, setUserSpeed] = useState<Speed>('normal')
+  const [date, setDate] = useState({ day: 1, weekday: 1 })
+  const [weather, setWeather] = useState<Weather>(() => rollWeather(month, Math.random))
+  const [cashBase, setCashBase] = useState(START_CASH)
+  const [fame] = useState(START_FAME)
+  const [reputation] = useState(START_REPUTATION)
+  const [regulars, setRegulars] = useState<Regular[]>([])
+  const [nextRegularId, setNextRegularId] = useState(1)
+  const [selected, setSelected] = useState<number | null>(null)
+  const [, redraw] = useReducer((n: number) => n + 1, 0)
+
+  const dayRef = useRef<DayState | null>(null)
+  const carryRef = useRef(0)
+  const reactionsRef = useRef<Reaction[]>([])
+  const leaveSeenRef = useRef(0)
+  const keyRef = useRef(1)
+  const live = useRef({ active, phase, userSpeed, regulars, nextRegularId, cashBase, onDayFinished })
+  live.current = { active, phase, userSpeed, regulars, nextRegularId, cashBase, onDayFinished }
+
+  const addReaction = (x: number, y: number, emoji: string) => {
+    reactionsRef.current.push({ key: keyRef.current++, x, y, emoji, born: performance.now() })
+  }
+
+  const closeDay = (s: DayState) => {
+    live.current.phase = 'closed' // 避免下一幀在重繪前又結算一次
+    const res = finishDay(s, Math.random)
+    setRegulars(res.regulars)
+    setNextRegularId(res.nextRegularId)
+    setCashBase(live.current.cashBase + res.summary.profit)
+    live.current.onDayFinished(s.orders)
+    setPhase('closed')
+  }
+
+  // 主迴圈：requestAnimationFrame。只在營業中且位於本頁時前進時間。
+  useEffect(() => {
+    let raf = 0
+    let last = performance.now()
+    const frame = (t: number) => {
+      raf = requestAnimationFrame(frame)
+      const dt = (t - last) / 1000
+      last = t
+      const L = live.current
+      const s = dayRef.current
+      let dirty = false
+      if (L.phase === 'open' && s) {
+        const speed = effectiveSpeed(L.userSpeed, { active: L.active, month: s.config.month, hour: hourOf(Math.min(s.now, s.endSec - 1)) })
+        const { steps, carry } = stepsFor(carryRef.current, dt, speed)
+        carryRef.current = carry
+        for (let i = 0; i < steps; i++) {
+          tick(s, Math.random)
+          if (s.now > s.endSec) {
+            closeDay(s)
+            break
+          }
+        }
+        // 新的離開紀錄 → 表情
+        while (leaveSeenRef.current < s.leaves.length) {
+          const lv = s.leaves[leaveSeenRef.current++]
+          if (lv.reason === 'abandon') {
+            addReaction(queueX(lv.queueIndex, Math.max(s.queue.length + 1, 6)), QUEUE_Y - 8, '😠')
+          } else addReaction(COUNTER_X - 3, QUEUE_Y - 8, '🤷')
+        }
+        dirty = steps > 0 || speed !== 'paused'
+      }
+      const now = performance.now()
+      const before = reactionsRef.current.length
+      reactionsRef.current = reactionsRef.current.filter((r) => now - r.born < REACTION_MS)
+      if (dirty || before > 0 || reactionsRef.current.length > 0) redraw()
+    }
+    raf = requestAnimationFrame(frame)
+    return () => cancelAnimationFrame(raf)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const menu = buildMenu(drinks, level, month)
+
+  const openShop = () => {
+    const s = startDay(
+      { districtId: 'residential', month, weather, level, fame, reputation, drinks, regulars, nextRegularId },
+      Math.random,
+    )
+    dayRef.current = s
+    carryRef.current = 0
+    leaveSeenRef.current = 0
+    reactionsRef.current = []
+    setSelected(null)
+    setPhase('open')
+  }
+
+  const nextDay = () => {
+    const d = nextDate({ month, day: date.day, weekday: date.weekday })
+    if (d.month !== month) onMonthChange(d.month)
+    setDate({ day: d.day, weekday: d.weekday })
+    setWeather(rollWeather(d.month, Math.random))
+    dayRef.current = null
+    setSelected(null)
+    setPhase('before')
+  }
+
+  const doRecruit = (id: number, x: number, y: number) => {
+    const s = dayRef.current
+    if (!s || !live.current.active) return
+    const ok = recruit(s, id, Math.random)
+    if (ok !== undefined) addReaction(x, y - 6, ok ? '😊' : '🙅')
+    redraw()
+  }
+
+  // ---------- 繪製用的衍生資料 ----------
+  const s = dayRef.current
+  const nowF = s ? s.now + carryRef.current : 0
+  const hour = s ? hourOf(Math.min(s.now, s.endSec - 1)) : 10
+  const night = phase === 'open' && isNight(month, hour)
+  const profitSoFar = s ? s.orders.reduce((a, o) => a + o.price - o.cost, 0) : 0
+  const cash = cashBase + (phase === 'open' ? profitSoFar : 0)
+  const orderOf = (customerId: number) => s?.orders.find((o) => o.customerId === customerId)
+  const sel = selected !== null ? { order: orderOf(selected), leave: s?.leaves.find((l) => l.customerId === selected) } : null
+  const exits = s ? s.orders.filter((o) => nowF - (o.at + s.serviceSec) >= 0 && nowF - (o.at + s.serviceSec) < EXIT_SEC) : []
+
+  const speedBtn = (sp: Speed, label: string) => (
+    <button className={userSpeed === sp ? 'on' : ''} onClick={() => setUserSpeed(sp)}>
+      {label}
+    </button>
+  )
+
+  return (
+    <div className="street-page">
+      <div className="st-bar">
+        <span>
+          <b>{month} 月 {date.day} 日</b>（星期{weekdayName(date.weekday)}）
+        </span>
+        <span>
+          🕙 <b>{phase === 'open' && s ? formatClock(Math.min(s.now, s.endSec)) : phase === 'closed' ? '22:00' : '10:00'}</b>
+        </span>
+        <span>
+          {WEATHER_ICON[weather]} {WEATHER_NAMES[weather]}
+        </span>
+        <span>💰 <b>${Math.round(cash)}</b></span>
+        <span>口碑 <b>{reputation}</b></span>
+        <span>知名度 <b>{fame}</b></span>
+        <span className="dim">LV{level}</span>
+        {night && <span className="st-night">🌙 夜晚</span>}
+        <span className="st-speed">
+          {!active ? <span className="note">已暫停（不在營業畫面）</span> : night && userSpeed !== 'paused' ? <span className="note">夜晚自動快速，天亮恢復</span> : null}
+          {speedBtn('paused', '⏸ 暫停')}
+          {speedBtn('normal', '▶ 一般')}
+          {speedBtn('fast', '⏩ 快速')}
+        </span>
+      </div>
+
+      <div className="st-main">
+        <div className={`scene${night ? ' night' : ''}`}>
+          <div className="sc-ground" />
+          <div className="sc-walk" />
+          <div className="sc-road" />
+          <div className="sc-roof"><span>本店</span></div>
+          <div className="sc-shop" />
+          <div className="sc-counter" />
+          {STAFF.map((st) => (
+            <div key={st.label}>
+              <div className="sc-staff" style={{ left: `${st.x}%`, top: '48%', background: st.color }} />
+              <div className="sc-label sc-tag" style={{ left: `${st.x}%`, top: '62%', transform: 'translateX(-50%)' }}>{st.label}</div>
+            </div>
+          ))}
+          <div className="sc-tag" style={{ left: '2%', top: '20%' }}>人行道（點路人招攬）</div>
+
+          {s && phase === 'open' && (
+            <>
+              {s.passersby.map((p) => {
+                const c = p.customer
+                const x = 2 + clamp01((nowF - c.arrivedAt) / PASSERBY_LINGER_SEC) * 62
+                const y = WALK_LANES[c.id % WALK_LANES.length]
+                return (
+                  <div
+                    key={c.id}
+                    className="cust passer"
+                    style={{ left: `${x}%`, top: `${y}%`, background: colorOf(c.segmentId) }}
+                    title={`${c.name}：點擊招攬`}
+                    onClick={() => doRecruit(c.id, x, y)}
+                  />
+                )
+              })}
+              {s.queue.slice(0, 16).map((c, i) => {
+                const wait = clamp01((nowF - c.arrivedAt) / c.patience)
+                return (
+                  <div
+                    key={c.id}
+                    className={`cust q${selected === c.id ? ' sel' : ''}`}
+                    style={{ left: `${queueX(i, s.queue.length)}%`, top: `${QUEUE_Y}%`, background: colorOf(c.segmentId) }}
+                    title={`${c.name}${c.source === 'regular' ? '（熟客）' : ''}｜耐心 ${Math.round((1 - wait) * 100)}%`}
+                    onClick={() => setSelected(c.id)}
+                  >
+                    <span className="face">{wait < 0.5 ? '🙂' : wait < 0.8 ? '😐' : '😟'}</span>
+                  </div>
+                )
+              })}
+              {s.queue.length > 16 && (
+                <div className="sc-more" style={{ left: `${queueX(15, s.queue.length) - 4}%`, top: `${QUEUE_Y + 8}%` }}>
+                  +{s.queue.length - 16}
+                </div>
+              )}
+              {s.serving && (
+                <>
+                  <div
+                    className={`cust q${selected === s.serving.customer.id ? ' sel' : ''}`}
+                    style={{ left: `${COUNTER_X}%`, top: `${QUEUE_Y}%`, background: colorOf(s.serving.customer.segmentId) }}
+                    title={`${s.serving.customer.name}（點擊看評分）`}
+                    onClick={() => setSelected(s.serving!.customer.id)}
+                  >
+                    <span className="face">{s.serving.bought ? '😀' : '🤔'}</span>
+                  </div>
+                  <div className="serving-bar" style={{ left: `${COUNTER_X}%`, top: `${QUEUE_Y}%` }}>
+                    <i style={{ width: `${clamp01((nowF - s.serving.startedAt) / (s.serving.until - s.serving.startedAt)) * 100}%` }} />
+                  </div>
+                </>
+              )}
+              {exits.map((o) => {
+                const p = clamp01((nowF - (o.at + s.serviceSec)) / EXIT_SEC)
+                return (
+                  <div
+                    key={o.customerId}
+                    className={`cust exit${selected === o.customerId ? ' sel' : ''}`}
+                    style={{ left: `${COUNTER_X - 4 - p * 28}%`, top: `${QUEUE_Y + 14 + (o.customerId % 3) * 3}%`, background: colorOf(o.segmentId) }}
+                    title={`${o.name} ${o.overall} 分（點擊看評語）`}
+                    onClick={() => setSelected(o.customerId)}
+                  >
+                    <span className="face">{o.overall >= 7 ? '😋' : o.overall >= 5 ? '🙂' : '😒'}</span>
+                    <span className="cup" />
+                  </div>
+                )
+              })}
+            </>
+          )}
+          {reactionsRef.current.map((r) => (
+            <div key={r.key} className="react" style={{ left: `${r.x}%`, top: `${r.y}%` }}>{r.emoji}</div>
+          ))}
+        </div>
+
+        <div className="st-side">
+          <div className="st-panel">
+            <h3>今日</h3>
+            {s ? (
+              <div>
+                杯數 {s.orders.length}｜排隊 {s.queue.length}｜離開 {s.stats.abandoned + s.stats.noBuy}
+                <br />
+                招攬 {s.stats.recruitSucceeded}/{s.stats.recruitTried}｜今日毛利 ${Math.round(profitSoFar)}
+              </div>
+            ) : (
+              <div className="dim">尚未開店</div>
+            )}
+          </div>
+          <div className="st-panel">
+            <h3>最近訂單（點擊看評語）</h3>
+            {s && s.orders.length > 0 ? (
+              <ul className="st-recent">
+                {s.orders.slice(-6).reverse().map((o) => (
+                  <li key={o.customerId}>
+                    <button onClick={() => setSelected(o.customerId)}>
+                      <span className="dot" style={{ background: colorOf(o.segmentId) }} />
+                      {o.name}・{o.drinkName}・{o.overall}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="dim">還沒有訂單</div>
+            )}
+          </div>
+          {sel && selected !== null && (
+            <div className="st-detail">
+              <h3>
+                {sel.order ? `${sel.order.name}${sel.order.isRegular ? '（熟客）' : ''}` : sel.leave ? SEGMENT_NAME.get(sel.leave.segmentId) : '客人'}
+              </h3>
+              {sel.order ? (
+                <>
+                  <div>點了「{sel.order.drinkName}」${sel.order.price}</div>
+                  <div className="scores">
+                    <div><b>{sel.order.taste}</b>口味</div>
+                    <div><b>{sel.order.pairing}</b>搭配</div>
+                    <div><b>{sel.order.temp}</b>溫度</div>
+                    <div><b>{sel.order.priceScore}</b>價格</div>
+                  </div>
+                  <div>總評 <b>{sel.order.overall}</b></div>
+                  <div className="comment">「{sel.order.comment}」</div>
+                </>
+              ) : sel.leave ? (
+                <div>{sel.leave.reason === 'abandon' ? '排太久，生氣地走了。' : '看完菜單，什麼都沒買。'}</div>
+              ) : (
+                <div className="dim">這位客人還沒點單。</div>
+              )}
+              <button onClick={() => setSelected(null)}>關閉</button>
+            </div>
+          )}
+          <div className="st-tip">
+            路人（有橘框）可點擊招攬；排隊、櫃檯與提著飲料離開的客人，點擊可看這筆評分與評語。營業中在其他頁調整價目，隔天開店才生效。
+          </div>
+        </div>
+      </div>
+
+      {phase === 'before' && (
+        <div className="st-panel st-overlay">
+          <h3>準備開店</h3>
+          <div>
+            今日預報：{WEATHER_ICON[weather]} {WEATHER_NAMES[weather]}｜目前可賣 {menu.length} 杯
+            {menu.length === 0 && <span className="st-warn">（請先到「調配」存入飲料，並在「價目表」上架）</span>}
+          </div>
+          <p>
+            <button className="st-primary" disabled={menu.length === 0} onClick={openShop}>開店</button>
+          </p>
+        </div>
+      )}
+      {phase === 'closed' && s && (
+        <div className="st-panel st-overlay">
+          <h3>今日打烊</h3>
+          {(() => {
+            const sm = summarize(s)
+            return (
+              <div>
+                賣出 {sm.customers} 杯｜營收 ${sm.revenue}｜毛利 ${sm.profit}｜平均評分 {sm.averageScore.toFixed(1)}｜打烊時還在排隊的 {s.stats.leftAtClose} 位
+                <div className="dim">（完整日結算之後再做）</div>
+              </div>
+            )
+          })()}
+          <p>
+            <button className="st-primary" onClick={nextDay}>進入隔天</button>
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}
