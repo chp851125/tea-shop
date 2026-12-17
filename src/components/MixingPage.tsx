@@ -23,6 +23,8 @@ import {
 } from '../game/mixing'
 import { drinkStats, hasAlcohol } from '../game/scoring'
 import { discoverClassic, tasteDrink, type RecipeBook, type TastingOutcome } from '../game/tasting'
+import { nameError, suggestedPrice, type Drink } from '../game/drinks'
+import { NAME_MAX, PRICE_MAX, PRICE_MIN } from '../data/pricing'
 import TastingPanel from './TastingPanel'
 import './MixingPage.css'
 
@@ -92,12 +94,20 @@ interface Focus {
 interface MixingPageProps {
   book: RecipeBook
   onBookChange: (book: RecipeBook) => void
+  /** 除錯用的店鋪等級與月份，由 App 持有（價目表共用） */
+  level: number
+  month: number
+  onLevelChange: (level: number) => void
+  onMonthChange: (month: number) => void
+  drinks: readonly Drink[]
+  /** 儲存到飲料清單；名稱已通過檢查 */
+  onSaveDrink: (name: string, price: number, mix: MixState) => void
 }
 
-export default function MixingPage({ book, onBookChange }: MixingPageProps) {
-  // 除錯開關：店鋪等級與月份（之後由遊戲狀態取代）
-  const [level, setLevel] = useState(1)
-  const [month, setMonth] = useState(() => new Date().getMonth() + 1)
+export default function MixingPage({ book, onBookChange, level, month, onLevelChange, onMonthChange, drinks, onSaveDrink }: MixingPageProps) {
+  const [drinkName, setDrinkName] = useState('')
+  const [priceText, setPriceText] = useState('')
+  const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | undefined>()
   const [mix, setMix] = useState<MixState>(DEFAULT_MIX)
   const [category, setCategory] = useState<IngredientCategory | 'all'>('all')
   const [focus, setFocus] = useState<Focus | undefined>()
@@ -114,11 +124,11 @@ export default function MixingPage({ book, onBookChange }: MixingPageProps) {
 
   const update = (next: MixState) => setMix(next)
   const changeLevel = (lv: number) => {
-    setLevel(lv)
+    onLevelChange(lv)
     setMix((m) => sanitize(m, lv, month))
   }
   const changeMonth = (mo: number) => {
-    setMonth(mo)
+    onMonthChange(mo)
     setMix((m) => sanitize(m, level, mo))
   }
 
@@ -130,6 +140,19 @@ export default function MixingPage({ book, onBookChange }: MixingPageProps) {
   const shown: Ingredient[] = INGREDIENTS.filter((i) => category === 'all' || i.category === category)
   const baseTeas = availableBaseTeas(level)
   const lockedBaseTeas = BASE_TEAS.filter((t) => t.level > level)
+
+  const price = priceText.trim() === '' ? suggestedPrice(cost) : Number(priceText)
+  const save = () => {
+    const err = nameError(drinkName, drinks)
+    if (err) return setSaveMsg({ ok: false, text: err })
+    if (!Number.isFinite(price) || price < PRICE_MIN || price > PRICE_MAX) {
+      return setSaveMsg({ ok: false, text: `定價請填 ${PRICE_MIN}–${PRICE_MAX}` })
+    }
+    onSaveDrink(drinkName, price, mix)
+    setSaveMsg({ ok: true, text: `已儲存「${drinkName.trim()}」到飲料清單（尚未上架，到價目表上架）` })
+    setDrinkName('')
+    setPriceText('')
+  }
 
   const describe = (id: string, title: string, note?: string) =>
     setFocus({ title, text: DESCRIPTIONS[id] ?? '', note })
@@ -350,6 +373,33 @@ export default function MixingPage({ book, onBookChange }: MixingPageProps) {
                 </div>
               )
             })}
+          </div>
+
+          <div className="save-box">
+            <h2>儲存到飲料清單</h2>
+            <input
+              className="save-name"
+              placeholder="替這杯飲料命名"
+              maxLength={NAME_MAX}
+              value={drinkName}
+              onChange={(e) => setDrinkName(e.target.value)}
+            />
+            <label className="save-price">
+              定價 $
+              <input
+                type="number"
+                min={PRICE_MIN}
+                max={PRICE_MAX}
+                placeholder={String(suggestedPrice(cost))}
+                value={priceText}
+                onChange={(e) => setPriceText(e.target.value)}
+              />
+              <small className="muted">留空用建議價 ${suggestedPrice(cost)}</small>
+            </label>
+            <button className="taste-btn" onClick={save}>
+              儲存
+            </button>
+            {saveMsg && <p className={saveMsg.ok ? 'save-ok' : 'save-err'}>{saveMsg.text}</p>}
           </div>
 
           <TastingPanel outcome={outcome} newlyFound={newlyFound} onTaste={taste} />
