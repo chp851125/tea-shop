@@ -2,14 +2,17 @@ import { useRef, useState } from 'react'
 import MixingPage from './components/MixingPage'
 import PriceListPage from './components/PriceListPage'
 import RecipeBookPage from './components/RecipeBookPage'
+import StatsPage from './components/StatsPage'
 import StreetPage from './components/StreetPage'
+import { START_FAME, START_REPUTATION } from './data/business'
 import type { Order } from './game/day'
 import { createDrink, recordRating, removeDrink, renameDrink, setListed, setPrice, type Drink } from './game/drinks'
 import type { MixState } from './game/mixing'
+import { appendRecord, currentMonthRevenue, levelProgress, type DayRecord } from './game/report'
 import type { RecipeBook } from './game/tasting'
 import './App.css'
 
-type Page = 'street' | 'mixing' | 'pricelist' | 'book'
+type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats'
 
 export default function App() {
   const [page, setPage] = useState<Page>('mixing')
@@ -19,6 +22,12 @@ export default function App() {
   // 除錯開關：店鋪等級與月份（之後由遊戲狀態取代）
   const [level, setLevel] = useState(1)
   const [month, setMonth] = useState(() => new Date().getMonth() + 1)
+  // 日結算紀錄（統計頁用）；存檔功能做好後再寫入存檔
+  const [history, setHistory] = useState<DayRecord[]>([])
+  // 知名度、口碑目前是固定值，行銷與口碑系統做好後改由遊戲狀態提供
+  const [fame] = useState(START_FAME)
+  const [reputation] = useState(START_REPUTATION)
+  const progress = levelProgress(level, { monthRevenue: currentMonthRevenue(history), fame, reputation, cleanliness: null })
   const nextId = useRef(1)
 
   const saveDrink = (name: string, price: number, mix: MixState) => {
@@ -27,7 +36,8 @@ export default function App() {
   }
 
   // 打烊：把當天訂單的評分寫進現有飲料（營業中若改過名稱、價目、刪除，以現況為準）
-  const applyDayOrders = (orders: readonly Order[]) => {
+  const applyDayOrders = (orders: readonly Order[], record: Omit<DayRecord, 'dayIndex' | 'monthIndex'>) => {
+    setHistory((h) => appendRecord(h, record))
     setDrinks((list) =>
       list.map((d) => orders.filter((o) => o.drinkId === d.id).reduce((acc, o) => recordRating(acc, o.overall), d)),
     )
@@ -48,6 +58,9 @@ export default function App() {
         <button className={page === 'book' ? 'on' : ''} onClick={() => setPage('book')}>
           配方冊（{book.size}）
         </button>
+        <button className={page === 'stats' ? 'on' : ''} onClick={() => setPage('stats')}>
+          統計
+        </button>
       </nav>
       {/* 營業畫面保持掛載（一天進行到一半時切頁，時間暫停、狀態保留） */}
       <div hidden={page !== 'street'}>
@@ -57,6 +70,10 @@ export default function App() {
           month={month}
           onMonthChange={setMonth}
           drinks={drinks}
+          fame={fame}
+          reputation={reputation}
+          history={history}
+          progress={progress}
           onDayFinished={applyDayOrders}
         />
       </div>
@@ -85,6 +102,7 @@ export default function App() {
         />
       )}
       {page === 'book' && <RecipeBookPage book={book} />}
+      {page === 'stats' && <StatsPage history={history} level={level} progress={progress} />}
     </>
   )
 }

@@ -1,13 +1,15 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { PASSERBY_LINGER_SEC, START_CASH, START_FAME, START_REPUTATION } from '../data/business'
+import { PASSERBY_LINGER_SEC, START_CASH } from '../data/business'
 import { CUSTOMER_SEGMENTS } from '../data/customers'
 import { WEATHER_NAMES, type Weather } from '../data/weather'
 import { nextDate, weekdayName } from '../game/calendar'
 import { effectiveSpeed, formatClock, hourOf, isNight, stepsFor, type Speed } from '../game/clock'
-import { finishDay, recruit, startDay, summarize, tick, type DayState, type Order, type Regular } from '../game/day'
+import { finishDay, recruit, startDay, tick, type DayState, type Order, type Regular } from '../game/day'
 import type { Drink } from '../game/drinks'
 import { buildMenu } from '../game/order'
+import { buildDayRecord, type DayRecord, type LevelProgress } from '../game/report'
 import { rollWeather } from '../game/weather'
+import DailyReport from './DailyReport'
 import './StreetPage.css'
 
 const WEATHER_ICON: Record<Weather, string> = { sunny: '☀️', cloudy: '☁️', rainy: '🌧️' }
@@ -51,18 +53,21 @@ interface Props {
   month: number
   onMonthChange: (month: number) => void
   drinks: Drink[]
-  /** 打烊時回報當天所有訂單，讓外層把評分寫進飲料 */
-  onDayFinished: (orders: readonly Order[]) => void
+  fame: number
+  reputation: number
+  /** 日結算歷史（最後一筆為剛打烊的那天）與升級進度，打烊後顯示日結算用 */
+  history: readonly DayRecord[]
+  progress: LevelProgress
+  /** 打烊時回報當天所有訂單與結算紀錄，讓外層寫進飲料評價與歷史 */
+  onDayFinished: (orders: readonly Order[], record: Omit<DayRecord, 'dayIndex' | 'monthIndex'>) => void
 }
 
-export default function StreetPage({ active, level, month, onMonthChange, drinks, onDayFinished }: Props) {
+export default function StreetPage({ active, level, month, onMonthChange, drinks, fame, reputation, history, progress, onDayFinished }: Props) {
   const [phase, setPhase] = useState<Phase>('before')
   const [userSpeed, setUserSpeed] = useState<Speed>('normal')
   const [date, setDate] = useState({ day: 1, weekday: 1 })
   const [weather, setWeather] = useState<Weather>(() => rollWeather(month, Math.random))
   const [cashBase, setCashBase] = useState(START_CASH)
-  const [fame] = useState(START_FAME)
-  const [reputation] = useState(START_REPUTATION)
   const [regulars, setRegulars] = useState<Regular[]>([])
   const [nextRegularId, setNextRegularId] = useState(1)
   const [selected, setSelected] = useState<number | null>(null)
@@ -73,8 +78,8 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
   const reactionsRef = useRef<Reaction[]>([])
   const leaveSeenRef = useRef(0)
   const keyRef = useRef(1)
-  const live = useRef({ active, phase, userSpeed, regulars, nextRegularId, cashBase, onDayFinished })
-  live.current = { active, phase, userSpeed, regulars, nextRegularId, cashBase, onDayFinished }
+  const live = useRef({ active, phase, userSpeed, regulars, nextRegularId, cashBase, date, weather, onDayFinished })
+  live.current = { active, phase, userSpeed, regulars, nextRegularId, cashBase, date, weather, onDayFinished }
 
   const addReaction = (x: number, y: number, emoji: string) => {
     reactionsRef.current.push({ key: keyRef.current++, x, y, emoji, born: performance.now() })
@@ -86,7 +91,8 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
     setRegulars(res.regulars)
     setNextRegularId(res.nextRegularId)
     setCashBase(live.current.cashBase + res.summary.profit)
-    live.current.onDayFinished(s.orders)
+    const L = live.current
+    L.onDayFinished(s.orders, buildDayRecord(s, { month: s.config.month, day: L.date.day, weekday: L.date.weekday, weather: L.weather }))
     setPhase('closed')
   }
 
@@ -369,16 +375,9 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
       )}
       {phase === 'closed' && s && (
         <div className="st-panel st-overlay">
-          <h3>今日打烊</h3>
-          {(() => {
-            const sm = summarize(s)
-            return (
-              <div>
-                賣出 {sm.customers} 杯｜營收 ${sm.revenue}｜毛利 ${sm.profit}｜平均評分 {sm.averageScore.toFixed(1)}｜打烊時還在排隊的 {s.stats.leftAtClose} 位
-                <div className="dim">（完整日結算之後再做）</div>
-              </div>
-            )
-          })()}
+          {history.length > 0 && (
+            <DailyReport record={history[history.length - 1]} progress={progress} level={level} leftAtClose={s.stats.leftAtClose} />
+          )}
           <p>
             <button className="st-primary" onClick={nextDay}>進入隔天</button>
           </p>
