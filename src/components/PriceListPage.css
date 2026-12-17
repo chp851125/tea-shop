@@ -1,0 +1,28 @@
+.pricelist { max-width: 1200px; margin: 0 auto; padding: 16px; font-family: system-ui, 'Noto Sans TC', sans-serif; color: #2b2622; }
+.pricelist h1 { margin: 0; font-size: 22px; }
+.pl-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.pl-quota { padding: 4px 12px; border-radius: 12px; background: #f2e6d4; font-size: 14px; }
+.pl-quota.full { background: #f6d6d0; color: #8a2a1c; }
+.pl-empty { margin-top: 16px; }
+.pl-table { width: 100%; margin-top: 12px; border-collapse: collapse; background: #fff; font-size: 14px; }
+.pl-table th, .pl-table td { padding: 8px 10px; border-bottom: 1px solid #eadfce; text-align: left; vertical-align: top; }
+.pl-table th { background: #f7efe2; font-weight: normal; color: #6b5f54; }
+.pl-table tr.on { background: #fffaf0; }
+.pl-name { width: 10em; padding: 3px 6px; border: 1px solid transparent; border-radius: 4px; font-size: 14px; font-weight: bold; background: transparent; }
+.pl-name:hover, .pl-name:focus { border-color: #cfc5b8; background: #fff; }
+.pl-price { width: 4.5em; padding: 3px 4px; border: 1px solid #cfc5b8; border-radius: 4px; font-size: 14px; }
+.pl-recipe { padding-left: 6px; font-size: 12px; color: #8a7f74; }
+.pl-err { padding-left: 6px; font-size: 12px; color: #b0392b; }
+.pl-on { color: #2f7d3b; font-weight: bold; }
+.pl-off { color: #a0501a; cursor: help; }
+.neg { color: #b0392b; }
+.pl-actions { white-space: nowrap; }
+.pl-actions button, .dialog-actions button { padding: 4px 12px; margin-right: 4px; border: 1px solid #cfc5b8; background: #fff; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.pl-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.danger { color: #fff; background: #c0503f; border-color: #c0503f; }
+.pl-actions button.danger { color: #b0392b; background: #fff; }
+.dialog-back { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: grid; place-items: center; z-index: 10; font-family: system-ui, 'Noto Sans TC', sans-serif; }
+.dialog { width: 340px; padding: 18px 20px; background: #fff; border-radius: 10px; }
+.dialog h3 { margin: 0 0 8px; }
+.dialog p { margin: 0 0 14px; line-height: 1.6; font-size: 14px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 6px; }

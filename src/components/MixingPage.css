@@ -56,3 +56,10 @@
 .taster-score { color: #a0501a; }
 .taster-sub { color: #8a7f74; font-size: 12px; }
 .taster-comment { margin-top: 2px; line-height: 1.5; }
+.save-box { display: flex; flex-direction: column; gap: 6px; padding: 8px; background: #fff; border: 1px solid #e3d9ca; border-radius: 8px; }
+.save-box h2 { margin: 0; }
+.save-name, .save-price input { padding: 5px 8px; border: 1px solid #cfc5b8; border-radius: 6px; font-size: 14px; }
+.save-price { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; }
+.save-price input { width: 80px; }
+.save-ok { margin: 0; color: #2f7d3b; font-size: 13px; }
+.save-err { margin: 0; color: #b0392b; font-size: 13px; }
