@@ -6,7 +6,7 @@ import { CUSTOMER_SEGMENTS } from '../data/customers'
 import { WEATHER_NAMES, type Weather } from '../data/weather'
 import { nextDate, weekdayName } from '../game/calendar'
 import { effectiveSpeed, formatClock, hourOf, isNight, stepsFor, type Speed } from '../game/clock'
-import type { DayModifiers } from '../game/shop'
+import type { OperatingMods } from '../game/upgrade'
 import { finishDay, recruit, startDay, tick, type DayState, type Order, type Regular } from '../game/day'
 import type { Drink } from '../game/drinks'
 import { buildMenu } from '../game/order'
@@ -71,8 +71,8 @@ interface Props {
   progress: LevelProgress
   /** 現金與欠款狀態（由 App 持有；打烊後 App 會入帳當日淨利） */
   wallet: Wallet
-  /** 道具帶來的營業加成（永久道具＋背包裡已使用的暫時道具），開店時套用 */
-  modifiers: DayModifiers
+  /** 道具與設備帶來的營業加成（永久道具＋已使用的暫時道具＋設備階數），開店時套用 */
+  modifiers: OperatingMods
   /** 開店時通知外層消耗待生效的暫時道具 */
   onShopOpen: () => void
   world: World

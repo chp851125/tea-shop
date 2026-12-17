@@ -32,6 +32,7 @@ import {
   WALKAWAY_SEC,
 } from '../data/business'
 import { CUSTOMER_SEGMENTS, type CustomerSegment, type Gender, type TastePrefs } from '../data/customers'
+import { LEAK_PENALTY } from '../data/upgrade'
 import { DISTRICTS, type District, type DistrictId } from '../data/districts'
 import { WEATHER_DEST, WEATHER_TRAFFIC, type Weather } from '../data/weather'
 import { recordRating, type Drink } from './drinks'
@@ -83,6 +84,10 @@ export interface DayConfig {
   /** 道具：招攬成功率加成、路人自己排隊機率加成 */
   recruitBonus?: number
   joinBonus?: number
+  /** 設備：口味分隨機浮動幅度（±分）、口感加成、漏杯機率；沒給就是 0（不浮動、不漏杯） */
+  tasteNoise?: number
+  tasteBonus?: number
+  leakChance?: number
 }
 
 export interface Customer {
@@ -121,6 +126,8 @@ export interface Order {
   priceScore: number
   /** 總評（一位小數） */
   overall: number
+  /** 封膜沒封好，漏杯（總評已扣分） */
+  leaked?: boolean
   comment: string
 }
 
@@ -432,15 +439,21 @@ function serve(s: DayState, c: Customer, hour: number, rng: Rng): number {
     s.stats.noBuy++
     return WALKAWAY_SEC
   }
-  const appraisals = options.map((m) => appraise(m, c.segmentId, c.prefs, feel, regular?.bored[m.drink.id] ?? 0))
+  const noise = cfg.tasteNoise ?? 0
+  const appraisals = options.map((m) =>
+    appraise(m, c.segmentId, c.prefs, feel, regular?.bored[m.drink.id] ?? 0, undefined, (cfg.tasteBonus ?? 0) + (noise > 0 ? (rng() * 2 - 1) * noise : 0)),
+  )
   const idx = chooseIndex(appraisals.map((a) => a.overall), rng)!
   const entry = options[idx]
-  const a = appraisals[idx]
-  if (rng() >= buyProbability(a)) {
+  const a0 = appraisals[idx]
+  if (rng() >= buyProbability(a0)) {
     s.stats.noBuy++
-    if (regular) regular.unhappy = a.overall < REGULAR_CHURN_SCORE
+    if (regular) regular.unhappy = a0.overall < REGULAR_CHURN_SCORE
     return WALKAWAY_SEC
   }
+  // 買了之後才封膜：封膜沒封好就漏杯，整筆總評扣分
+  const leaked = (cfg.leakChance ?? 0) > 0 && rng() < (cfg.leakChance ?? 0)
+  const a = leaked ? { ...a0, overall: Math.max(0, a0.overall - LEAK_PENALTY) } : a0
 
   const taster = { segmentId: c.segmentId, name: c.name, gender: c.gender, prefs: c.prefs }
   const order: Order = {
@@ -459,7 +472,8 @@ function serve(s: DayState, c: Customer, hour: number, rng: Rng): number {
     temp: Math.round(a.temp),
     priceScore: Math.round(a.price),
     overall: Math.round(a.overall * 10) / 10,
-    comment: orderComment(entry, a, taster, rng),
+    ...(leaked ? { leaked: true } : {}),
+    comment: orderComment(entry, a, taster, rng, leaked),
   }
   s.orders.push(order)
 

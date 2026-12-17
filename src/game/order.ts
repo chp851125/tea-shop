@@ -73,10 +73,12 @@ export function appraise(
   feel: number,
   boredLevel: number,
   price = entry.drink.price,
+  /** 設備造成的口味分調整（口感加成、穩定度浮動）；經典配方不套用 */
+  tasteAdjust = 0,
 ): Appraisal {
   const base = entry.classic ? { taste: 10, pairing: 10 } : tasteResult(entry.stats, entry.pairing, prefs)
   const boredPenalty = Math.min(SATIETY_MAX, Math.max(0, boredLevel - SATIETY_FREE) * SATIETY_STEP)
-  const taste = Math.max(0, base.taste - boredPenalty)
+  const taste = Math.max(0, Math.min(10, base.taste + (entry.classic ? 0 : tasteAdjust)) - boredPenalty)
   const temp = temperatureScore(entry.temperature, feel)
   const priceS = priceScore(price, entry.reference, PRICE_SENSITIVITY[segmentId] ?? 1)
   const w = SCORE_WEIGHTS
@@ -108,9 +110,10 @@ function pick(kind: OrderCommentKind, rng: Rng): string {
 }
 
 /**
- * 評語：喝膩 > 價格或溫度（取較低者，需 ≤ 門檻）> 口味與搭配（沿用試喝評語）。
+ * 評語：漏杯 > 喝膩 > 價格或溫度（取較低者，需 ≤ 門檻）> 口味與搭配（沿用試喝評語）。
  */
-export function orderComment(entry: MenuEntry, a: Appraisal, taster: Taster, rng: Rng): string {
+export function orderComment(entry: MenuEntry, a: Appraisal, taster: Taster, rng: Rng, leaked = false): string {
+  if (leaked) return pick('leak', rng)
   if (a.boredPenalty >= COMMENT_BORED_PENALTY) return pick('bored', rng)
   const priceLow = a.price <= COMMENT_LOW_SCORE
   const tempLow = a.temp <= COMMENT_LOW_SCORE

@@ -1,6 +1,6 @@
 // 實際營業時，價格、溫度、喝膩的評語（口味與搭配沿用 comments.ts）。每種至少 2 句。
 
-export type OrderCommentKind = 'priceHigh' | 'tempTooCold' | 'tempTooHot' | 'bored'
+export type OrderCommentKind = 'priceHigh' | 'tempTooCold' | 'tempTooHot' | 'bored' | 'leak'
 
 export const ORDER_COMMENTS: Record<OrderCommentKind, readonly string[]> = {
   priceHigh: [
@@ -24,5 +24,11 @@ export const ORDER_COMMENTS: Record<OrderCommentKind, readonly string[]> = {
     '又是這杯……有點喝膩了。',
     '最近天天喝這個，想換換口味。',
     '還是好喝，只是新鮮感沒了。',
+  ],
+  // 封膜沒封好
+  leak: [
+    '杯子漏了，沾了我一手。',
+    '封膜沒封好，飲料灑出來了。',
+    '拿起來才發現杯底在滴水……',
   ],
 }

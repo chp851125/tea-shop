@@ -1,3 +1,4 @@
+import { START_FAME, START_REPUTATION } from '../data/business'
 import { SUGAR_LEVELS } from '../data/scoring'
 import { BASE_TEAS, INGREDIENTS, METHODS } from '../data/ingredients'
 import { MAX_LEVEL } from '../data/levels'
@@ -103,7 +104,11 @@ export function parseSave(raw: unknown): SaveData | undefined {
   const w = raw.wallet
   if (!isObj(w) || !isNum(w.cash) || !isInt(w.debtDays, 0, 1e6) || typeof w.bankrupt !== 'boolean') return undefined
   if (!validShop(raw.shop)) return undefined
-  return raw as unknown as SaveData
+  // 知名度、口碑是後來加的欄位：舊存檔沒有就用開局值，不必升版本
+  const fame = raw.fame === undefined ? START_FAME : raw.fame
+  const reputation = raw.reputation === undefined ? START_REPUTATION : raw.reputation
+  if (!isNum(fame) || fame < 0 || !isNum(reputation) || reputation < 0 || reputation > 100) return undefined
+  return { ...raw, fame, reputation } as unknown as SaveData
 }
 
 // ---------- 讀寫 ----------

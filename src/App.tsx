@@ -11,7 +11,6 @@ import ErrorBoundary from './components/ErrorBoundary'
 import SavePanel from './components/SavePanel'
 import StreetPage, { type Phase, type World } from './components/StreetPage'
 import TitleScreen from './components/TitleScreen'
-import { START_FAME, START_REPUTATION } from './data/business'
 import type { Order } from './game/day'
 import { settleWallet, type Wallet } from './game/finance'
 import { createDrink, recordRating, removeDrink, renameDrink, setListed, setPrice, type Drink } from './game/drinks'
@@ -19,7 +18,9 @@ import type { MixState } from './game/mixing'
 import { appendRecord, currentMonthRevenue, levelProgress, type DayRecord } from './game/report'
 import { daysLeft, endReason, type GameData } from './game/run'
 import { toSave } from './game/save'
-import { consumeBuffs, dayModifiers, rollStock, unlockedSet, type ShopState } from './game/shop'
+import { consumeBuffs, rollStock, unlockedSet, type ShopState } from './game/shop'
+import { checkLevelUp, nextFame, nextReputation, operatingMods } from './game/upgrade'
+import UpgradeDialog from './components/UpgradeDialog'
 import type { RecipeBook } from './game/tasting'
 import './App.css'
 import './components/Title.css'
@@ -55,6 +56,8 @@ interface Parts {
   book: RecipeBook
   drinks: Drink[]
   level: number
+  fame: number
+  reputation: number
   month: number
   history: DayRecord[]
   wallet: Wallet
@@ -73,9 +76,11 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const [month, setMonth] = useState(initial.month)
   // 日結算紀錄（統計頁用）
   const [history, setHistory] = useState<DayRecord[]>(initial.history)
-  // 知名度、口碑目前是固定值，行銷與口碑系統做好後改由遊戲狀態提供
-  const [fame] = useState(START_FAME)
-  const [reputation] = useState(START_REPUTATION)
+  // 知名度、口碑：每天打烊依賣出杯數與評價成長（行銷系統做好後再疊加行銷來源）
+  const [fame, setFame] = useState(initial.fame)
+  const [reputation, setReputation] = useState(initial.reputation)
+  // 剛升級時顯示解鎖內容
+  const [upgraded, setUpgraded] = useState<number | null>(null)
   const progress = levelProgress(level, { monthRevenue: currentMonthRevenue(history), fame, reputation, cleanliness: null })
   // 現金、欠款天數、破產；商店狀態
   const [wallet, setWallet] = useState<Wallet>(initial.wallet)
@@ -85,7 +90,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const patchWorld = useCallback((patch: Partial<World>) => setWorld((w) => ({ ...w, ...patch })), [])
   const [phase, setPhase] = useState<Phase>('before')
   const unlocked = useMemo(() => unlockedSet(shop), [shop])
-  const modifiers = useMemo(() => dayModifiers(shop), [shop])
+  const modifiers = useMemo(() => operatingMods(shop), [shop])
   const nextId = useRef(initial.nextDrinkId)
 
   // 結束判定與結束畫面
@@ -94,7 +99,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const left = daysLeft(config, history)
 
   // 存檔：只有按「儲存」才寫入。未存檔 = 目前任何一部分狀態與上次存檔／讀檔時不是同一份。
-  const parts: Parts = { book, drinks, level, month, history, wallet, shop, world }
+  const parts: Parts = { book, drinks, level, fame, reputation, month, history, wallet, shop, world }
   const savedParts = useRef<Parts>(parts)
   const [, bump] = useState(0)
   const dirty = (Object.keys(parts) as (keyof Parts)[]).some((k) => parts[k] !== savedParts.current[k])
@@ -107,6 +112,8 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
     const game: GameData = {
       config,
       level,
+      fame,
+      reputation,
       month,
       date: world.date,
       weather: world.weather,
@@ -143,10 +150,21 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
 
   // 打烊：把當天訂單的評分寫進現有飲料（營業中若改過名稱、價目、刪除，以現況為準）
   const applyDayOrders = (orders: readonly Order[], record: Omit<DayRecord, 'dayIndex' | 'monthIndex'>) => {
-    setHistory((h) => appendRecord(h, record))
+    const newHistory = appendRecord(history, record)
+    setHistory(newHistory)
     setWallet((w) => settleWallet(w, record.net))
-    // 打烊後準備隔天的商店上架
-    setShop((sh) => ({ ...sh, stock: rollStock(sh.stock.day + 1, level, sh.unlocked, Math.random) }))
+    // 知名度、口碑成長，再判斷是否升級（一次最多升一級；清潔度系統尚未做，暫不計）
+    const newFame = nextFame(fame, record)
+    const newRep = nextReputation(reputation, record)
+    setFame(newFame)
+    setReputation(newRep)
+    const up = checkLevelUp(level, { monthRevenue: currentMonthRevenue(newHistory), fame: newFame, reputation: newRep, cleanliness: null })
+    if (up !== undefined) {
+      setLevel(up)
+      setUpgraded(up)
+    }
+    // 打烊後準備隔天的商店上架（用升級後的等級）
+    setShop((sh) => ({ ...sh, stock: rollStock(sh.stock.day + 1, up ?? level, sh.unlocked, Math.random) }))
     setDrinks((list) =>
       list.map((d) => orders.filter((o) => o.drinkId === d.id).reduce((acc, o) => recordRating(acc, o.overall), d)),
     )
@@ -263,6 +281,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
           }}
         />
       )}
+      {upgraded !== null && <UpgradeDialog level={upgraded} onClose={() => setUpgraded(null)} />}
       {leaving && (
         <ConfirmDialog
           title="有未存檔進度"
