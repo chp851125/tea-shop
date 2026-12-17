@@ -4,17 +4,17 @@
 // 行銷帶來的知名度在 data/marketing.ts；這裡只有營業本身帶來的部分。
 
 /** 每賣出一杯，知名度 +此值 */
-export const FAME_PER_CUP = 0.1
+export const FAME_PER_CUP = 0.015
 /** 知名度越接近此值，每杯帶來的成長越少（成長 × (1 − 知名度 / 此值)），避免越紅越爆炸 */
-export const FAME_SOFT_CAP = 1500
+export const FAME_SOFT_CAP = 1100
 /** 每天自然衰減的比例（只會衰減到開局值為止） */
-export const FAME_DECAY_RATE = 0.015
+export const FAME_DECAY_RATE = 0.008
 
 /**
  * 口碑朝「目標口碑」靠近：目標 = 平均評價 × 10 − 流失率 × REP_LOSS_PENALTY（0–100）。
  * 每天移動的比例 = REP_RATE × min(1, 杯數 / REP_FULL_CUPS)，沒賣出的日子不變動。
  */
-export const REP_RATE = 0.12
+export const REP_RATE = 0.06
 export const REP_FULL_CUPS = 30
 export const REP_LOSS_PENALTY = 30
 

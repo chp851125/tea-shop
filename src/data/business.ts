@@ -39,7 +39,7 @@ export const JOIN_FAME_MAX = 0.5
 export const JOIN_FAME_HALF = 300
 
 /** 知名度帶來的「專程來店」客人：每天人數 = 知名度 × 此值（再乘月份與天氣係數） */
-export const DEST_PER_FAME = 0.5
+export const DEST_PER_FAME = 0.25
 
 /** 耐心秒數 = (BASE + 口碑 × PER_REP) × (1 ± JITTER)；熟客再乘 REGULAR_PATIENCE_MULT */
 export const PATIENCE_BASE_SEC = 60
