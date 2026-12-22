@@ -111,6 +111,8 @@ export interface DayConfig {
   patienceMult?: number
   /** 揪團機率倍率（事件；只有工業區有團購） */
   bulkMult?: number
+  /** 客人決定來店後，走到隊伍所需的秒數（街景畫面用）；沒給就是馬上入隊 */
+  walkInSec?: number
   /** 今天爆紅的飲料類別（流行風潮）：菜單有該類時人流變多，客人也更常挑該類 */
   trend?: DrinkCategory
 }
@@ -131,6 +133,13 @@ export interface Customer {
 export interface Passerby {
   customer: Customer
   expiresAt: number
+}
+
+/** 正走向店裡、還沒開始排隊的客人；走到後才起算耐心。 */
+export interface Approaching {
+  customer: Customer
+  startedAt: number
+  until: number
 }
 
 export interface Order {
@@ -212,6 +221,8 @@ export interface DayState {
   endSec: number
   nextCustomerId: number
   passersby: Passerby[]
+  /** 正走向店裡的客人（依到達順序） */
+  approaching: Approaching[]
   queue: Customer[]
   /** 櫃檯忙到何時 */
   busyUntil: number
@@ -323,6 +334,13 @@ export function rushNow(s: DayState, hour: number): { patience: number; groupCha
   return rush && hour >= rush.from && hour < rush.to ? rush : undefined
 }
 
+/** 客人決定來店：走過來再入隊（沒設定走路時間就直接入隊）。 */
+function comeIn(s: DayState, c: Customer): void {
+  const sec = s.config.walkInSec ?? 0
+  if (sec > 0) s.approaching.push({ customer: c, startedAt: s.now, until: s.now + sec })
+  else s.queue.push({ ...c, arrivedAt: s.now })
+}
+
 /** 放學時段：學生常拉同學一起排。 */
 function bringFriends(s: DayState, c: Customer, source: 'walk' | 'recruit', rng: Rng): void {
   const rush = rushNow(s, hourOf(Math.min(s.now, s.endSec - 1)))
@@ -330,7 +348,7 @@ function bringFriends(s: DayState, c: Customer, source: 'walk' | 'recruit', rng:
   const seg = SEGMENT_BY_ID.get(c.segmentId)!
   const n = rng() < 0.35 ? 2 : 1
   for (let i = 0; i < n; i++) {
-    s.queue.push(makeCustomer(s, seg, source, rng))
+    comeIn(s, makeCustomer(s, seg, source, rng))
     if (source === 'walk') s.stats.joinedWalk++
     else s.stats.joinedRecruit++
   }
@@ -394,6 +412,7 @@ export function startDay(base: DayConfig, rng: Rng): DayState {
     endSec: (CLOSE_HOUR - OPEN_HOUR) * 3600,
     nextCustomerId: 1,
     passersby: [],
+    approaching: [],
     queue: [],
     busyUntil: 0,
     serving: null,
@@ -439,7 +458,7 @@ export function recruit(s: DayState, customerId: number, rng: Rng): boolean | un
   if (ok) {
     s.stats.recruitSucceeded++
     s.stats.joinedRecruit++
-    s.queue.push({ ...customer, source: 'recruit', arrivedAt: s.now })
+    comeIn(s, { ...customer, source: 'recruit' })
     bringFriends(s, customer, 'recruit', rng)
   }
   return ok
@@ -465,7 +484,7 @@ export function tick(s: DayState, rng: Rng): DayState {
       const c = makeCustomer(s, pickSegment(d, hour, rng, cfg.segmentBoost), 'walk', rng)
       if (rng() < joinChance(cfg.fame, cfg.joinBonus)) {
         s.stats.joinedWalk++
-        s.queue.push(c)
+        comeIn(s, c)
         bringFriends(s, c, 'walk', rng)
       } else {
         s.passersby.push({ customer: c, expiresAt: s.now + PASSERBY_LINGER_SEC })
@@ -475,7 +494,7 @@ export function tick(s: DayState, rng: Rng): DayState {
     const m = poisson(destRate(cfg, d, hour, s.hourWeightSum) * TICK_SEC, rng)
     for (let i = 0; i < m; i++) {
       s.stats.joinedFame++
-      s.queue.push(makeCustomer(s, pickSegment(d, hour, rng, cfg.segmentBoost), 'fame', rng))
+      comeIn(s, makeCustomer(s, pickSegment(d, hour, rng, cfg.segmentBoost), 'fame', rng))
     }
     // 熟客
     while (s.scheduled.length > 0 && s.scheduled[0].at <= s.now) {
@@ -484,10 +503,13 @@ export function tick(s: DayState, rng: Rng): DayState {
       const seg = r && SEGMENT_BY_ID.get(r.segmentId)
       if (r && seg) {
         s.stats.joinedRegular++
-        s.queue.push(makeCustomer(s, seg, 'regular', rng, r))
+        comeIn(s, makeCustomer(s, seg, 'regular', rng, r))
       }
     }
   }
+
+  // 走到店裡的人入隊，從這時起算耐心
+  while (s.approaching.length > 0 && s.approaching[0].until <= s.now) s.queue.push({ ...s.approaching.shift()!.customer, arrivedAt: s.now })
 
   // 等太久離開（櫃檯正在服務的不算在隊伍內）
   const stay: Customer[] = []
@@ -513,7 +535,8 @@ export function tick(s: DayState, rng: Rng): DayState {
   }
 
   if (!open) {
-    s.stats.leftAtClose += s.queue.length
+    s.stats.leftAtClose += s.queue.length + s.approaching.length
+    s.approaching = []
     s.queue = []
     s.passersby = []
     s.serving = null

@@ -147,6 +147,8 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
   const full = mix.ingredients.length >= limit
   const temps = allowedTemperatures(mix.methodId)
   const shown: Ingredient[] = INGREDIENTS.filter((i) => inDistrict(i, districtId) && (category === 'all' || i.category === category))
+  // 現在能用的排前面，不必在一堆未解鎖的材料裡找
+  shown.sort((x, y) => Number(ingredientLock(x, level, month, unlocked) !== undefined) - Number(ingredientLock(y, level, month, unlocked) !== undefined))
   const baseTeas = availableBaseTeas(level, unlocked)
   const lockedBaseTeas = BASE_TEAS.filter((t) => !baseTeas.some((b) => b.id === t.id))
 
@@ -177,7 +179,7 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
           <div className="cup" aria-label="杯子">
             <DrinkCup
               mix={mix}
-              width={150}
+              width={step === 'pick' ? 84 : 150}
               fallback={
                 <div className="cup-body">
                   {mix.ingredients.length === 0 && <span className="cup-empty">杯子（佔位）</span>}
@@ -243,7 +245,7 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
       {step === 'pick' ? (
         <div className="mixing-body">
           <main className="mixing-main">
-          <section>
+          <section className="mix-base">
             <h2>茶底</h2>
             <div className="chips">
               {baseTeas.map((t) => (
@@ -266,7 +268,7 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
             </div>
           </section>
 
-          <section>
+          <section className="mix-ings">
             <h2>
               材料{' '}
               <small>
@@ -317,7 +319,7 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
             </div>
           </section>
 
-          <section className="row">
+          <section className="row mix-opts">
             <div>
               <h2>糖度</h2>
               <div className="chips">
@@ -368,6 +370,18 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
           </main>
 
           <aside className="mixing-side">
+          <div className="detail">
+            {focus ? (
+              <>
+                <h3>{focus.title}</h3>
+                <p>{focus.text}</p>
+                {focus.note && <p className="muted">{focus.note}</p>}
+              </>
+            ) : (
+              <p className="muted">把滑鼠移到茶底、材料或作法上，可以看到說明。</p>
+            )}
+          </div>
+          <div className="mix-now">
             {cupView}
           <div className="picked">
             <h2>已選材料</h2>
@@ -397,21 +411,11 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
               )
             })}
           </div>
+          </div>
             <div className="cost">
               每杯成本 <strong>${cost.toFixed(1)}</strong>
             </div>
             <button className="st-primary big" onClick={goTaste}>開始調配 ▶</button>
-          <div className="detail">
-            {focus ? (
-              <>
-                <h3>{focus.title}</h3>
-                <p>{focus.text}</p>
-                {focus.note && <p className="muted">{focus.note}</p>}
-              </>
-            ) : (
-              <p className="muted">把滑鼠移到茶底、材料或作法上，可以看到說明。</p>
-            )}
-          </div>
           </aside>
         </div>
       ) : (

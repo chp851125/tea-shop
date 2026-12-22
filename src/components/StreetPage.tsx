@@ -1,9 +1,10 @@
 import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
 import { artUrl } from '../art/paths'
-import { EXIT_PATH, MAP_H, MAP_W, QUEUE_GAP, QUEUE_PATH, SHOP_SPOT, STAFF_SPOTS, WALK_PATHS, type Point } from '../data/map'
-import { pathLength, pointAt } from '../game/path'
+import { MAP_H, MAP_W, OCCLUDERS, PERSON_H, STAFF_SPOTS, type Point } from '../data/map'
+import { along, gateToDoor, leavePath, queueSpot, strollSpot, strollToDoor } from '../game/walk'
+import MapShop from './MapShop'
 import Portrait from './Portrait'
-import { PASSERBY_LINGER_SEC } from '../data/business'
+import { PASSERBY_LINGER_SEC, WALKAWAY_SEC, WALK_IN_SEC } from '../data/business'
 import { GRACE_DAYS } from '../data/economy'
 import { dailyFees, graceLeft, type Wallet } from '../game/finance'
 import { CUSTOMER_SEGMENTS } from '../data/customers'
@@ -16,7 +17,7 @@ import { FACTORY_DAYS } from '../data/factory'
 import { factoryDayOf, factoryLabel, upcomingFactoryPeriod } from '../game/factory'
 import { effectiveSpeed, formatClock, hourOf, isNight, stepsFor, type Speed } from '../game/clock'
 import type { EventedMods, EventView } from '../game/events'
-import { cupsOf, finishDay, recruit, rushNow, startDay, tick, type DayState, type Order, type Regular } from '../game/day'
+import { cupsOf, finishDay, recruit, rushNow, startDay, tick, type Customer, type DayState, type Order, type Regular } from '../game/day'
 import type { DistrictId } from '../data/districts'
 import type { Drink, DrinkCategory } from '../game/drinks'
 import { buildMenu } from '../game/order'
@@ -35,26 +36,14 @@ const POST_LABEL: { post: PostId; label: string }[] = [
   { post: 'shake', label: '搖杯' },
   { post: 'pack', label: '收銀' },
 ]
-/** 買完離開的客人在街景停留（營業秒） */
-const EXIT_SEC = 700
-/** 路人停留期間走的距離（地圖像素） */
-const STROLL = 520
+/** 離開的客人從店裡走出畫面的時間（營業秒） */
+const EXIT_SEC = 900
 const MAX_QUEUE_SHOWN = 20
 const REACTION_MS = 1800
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 const pct = ([x, y]: Point) => ({ left: `${(x / MAP_W) * 100}%`, top: `${(y / MAP_H) * 100}%`, zIndex: Math.round(y) })
-const queueSpot = (i: number) => pointAt(QUEUE_PATH, i * QUEUE_GAP)
-
-/** 路人位置：兩條人行道、兩個方向，起點依編號錯開。 */
-function strollSpot(id: number, progress: number): { at: Point; left: boolean } {
-  const path = WALK_PATHS[id % WALK_PATHS.length]
-  const len = pathLength(path)
-  const start = (id * 233) % Math.max(1, len - STROLL)
-  const back = Math.floor(id / 2) % 2 === 1
-  const d = back ? start + STROLL * (1 - progress) : start + STROLL * progress
-  return { at: pointAt(path, d), left: back }
-}
+const PERSON_STYLE = { height: `${(PERSON_H / MAP_H) * 100}%` }
 
 interface Reaction {
   key: number
@@ -77,12 +66,14 @@ interface Actor {
 /** 地圖上的人：有圖用立繪，缺圖用色塊。同一位客人用同一個 key，從路人走進隊伍時會滑過去。 */
 function Person({ a }: { a: Actor }) {
   return (
-    <button type="button" className={`person ${a.cls}`} style={pct(a.at)} title={a.title} aria-label={a.title} onClick={a.onClick}>
+    <button type="button" className={`person ${a.cls}`} style={{ ...pct(a.at), ...PERSON_STYLE }} title={a.title} aria-label={a.title} onClick={a.onClick}>
       <Art path={`customers/${a.segmentId}`} className="person-img" fallback={<span className="person-block" />} />
       {a.extra}
     </button>
   )
 }
+
+const strollProgress = (c: Customer, now: number) => clamp01((now - c.arrivedAt) / PASSERBY_LINGER_SEC)
 
 export type Phase = 'before' | 'open' | 'closed'
 
@@ -157,6 +148,10 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
   const carryRef = useRef(0)
   const reactionsRef = useRef<Reaction[]>([])
   const leaveSeenRef = useRef(0)
+  /** 被招攬的路人從哪裡走過來（客人編號 → 到店門口的路線） */
+  const walkFromRef = useRef(new Map<number, Point[]>())
+  /** 拒絕招攬的路人：繼續走完原本的路 */
+  const declinedRef = useRef<Customer[]>([])
   const keyRef = useRef(1)
   /** 今天開店時扣的行銷與維護費（打烊算淨利用） */
   const promoPaidRef = useRef(0)
@@ -221,7 +216,7 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
 
   const openShop = () => {
     const s = startDay(
-      { districtId, month, day: date.day, weekday: date.weekday, weather, level, fame, reputation, drinks, regulars, nextRegularId, trend, ...modifiers },
+      { districtId, month, day: date.day, weekday: date.weekday, weather, level, fame, reputation, drinks, regulars, nextRegularId, trend, ...modifiers, walkInSec: WALK_IN_SEC },
       Math.random,
     )
     promoPaidRef.current = promoCost
@@ -229,6 +224,8 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
     dayRef.current = s
     carryRef.current = 0
     leaveSeenRef.current = 0
+    walkFromRef.current.clear()
+    declinedRef.current = []
     reactionsRef.current = []
     setSelected(null)
     setPhase('open')
@@ -247,7 +244,14 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
   const doRecruit = (id: number, at: Point) => {
     const s = dayRef.current
     if (!s || !live.current.active) return
+    const who = s.passersby.find((p) => p.customer.id === id)?.customer
+    const coming = new Set(s.approaching.map((a) => a.customer.id))
     const ok = recruit(s, id, Math.random)
+    if (who && ok) {
+      // 他（和他拉來的同學）從現在的位置走過來
+      const path = strollToDoor(id, strollProgress(who, s.now + carryRef.current))
+      for (const a of s.approaching) if (!coming.has(a.customer.id)) walkFromRef.current.set(a.customer.id, path)
+    } else if (who) declinedRef.current.push(who)
     if (ok !== undefined) addReaction(at, ok ? '好啊！' : '不用了', ok)
     redraw()
   }
@@ -268,7 +272,10 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
   const canAffordPromo = promoCost <= 0 || wallet.cash >= promoCost
   const orderOf = (customerId: number) => s?.orders.find((o) => o.customerId === customerId)
   const sel = selected !== null ? { order: orderOf(selected), leave: s?.leaves.find((l) => l.customerId === selected) } : null
-  const exits = s ? s.orders.filter((o) => nowF - (o.at + s.serviceSec) >= 0 && nowF - (o.at + s.serviceSec) < EXIT_SEC) : []
+  const gone = (from: number) => (nowF - from) / EXIT_SEC
+  const isOut = (from: number) => gone(from) >= 0 && gone(from) < 1
+  const exits = s ? s.orders.filter((o) => isOut(o.at + s.serviceSec)) : []
+  const leavers = s ? s.leaves.map((l) => ({ ...l, from: l.at + (l.reason === 'noBuy' ? WALKAWAY_SEC : 0) })).filter((l) => isOut(l.from)) : []
 
   const speedBtn = (sp: Speed, label: string) => (
     <button className={userSpeed === sp ? 'on' : ''} onClick={() => setUserSpeed(sp)}>
@@ -281,10 +288,23 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
   if (s && phase === 'open') {
     for (const p of s.passersby) {
       const c = p.customer
-      const { at, left: facingLeft } = strollSpot(c.id, clamp01((nowF - c.arrivedAt) / PASSERBY_LINGER_SEC))
+      const { at, left: facingLeft } = strollSpot(c.id, strollProgress(c, nowF))
       actors.push({ id: c.id, segmentId: c.segmentId, at, cls: `passer${facingLeft ? ' flip' : ''}`, title: `${c.name}：點擊招攬`, onClick: () => doRecruit(c.id, at) })
     }
+    for (const c of declinedRef.current) {
+      const p = strollProgress(c, nowF)
+      if (p >= 1) continue
+      const { at, left: facingLeft } = strollSpot(c.id, p)
+      actors.push({ id: c.id, segmentId: c.segmentId, at, cls: `declined${facingLeft ? ' flip' : ''}`, title: `${c.name}：剛剛拒絕了`, onClick: () => {} })
+    }
     const offset = s.serving ? 1 : 0
+    // 正走過來的客人：沿人行道走到店門口，再走到隊伍尾端
+    s.approaching.forEach((a, i) => {
+      const c = a.customer
+      const tail = queueSpot(Math.min(s.queue.length + offset + i, MAX_QUEUE_SHOWN - 1))
+      const { at, left: facingLeft } = along([...(walkFromRef.current.get(c.id) ?? gateToDoor(c.id)), tail], (nowF - a.startedAt) / (a.until - a.startedAt))
+      actors.push({ id: c.id, segmentId: c.segmentId, at, cls: `coming${facingLeft ? ' flip' : ''}`, title: `${c.name}${c.source === 'regular' ? '（熟客）' : ''}：正走過來`, onClick: () => setSelected(c.id) })
+    })
     s.queue.slice(0, MAX_QUEUE_SHOWN - offset).forEach((c, i) => {
       const wait = clamp01((nowF - c.arrivedAt) / c.patience)
       actors.push({
@@ -322,13 +342,13 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
       })
     }
     for (const o of exits) {
-      const p = clamp01((nowF - (o.at + s.serviceSec)) / EXIT_SEC)
       if (s.serving?.customer.id === o.customerId) continue
+      const { at, left: facingLeft } = along(leavePath(o.customerId, queueSpot(0)), gone(o.at + s.serviceSec))
       actors.push({
         id: o.customerId,
         segmentId: o.segmentId,
-        at: pointAt(EXIT_PATH, p * pathLength(EXIT_PATH)),
-        cls: `exit flip${selected === o.customerId ? ' sel' : ''}`,
+        at,
+        cls: `exit${facingLeft ? ' flip' : ''}${selected === o.customerId ? ' sel' : ''}`,
         title: `${o.name} ${o.overall} 分（點擊看評語）`,
         onClick: () => setSelected(o.customerId),
         extra: (
@@ -338,6 +358,19 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
             {o.qty && <span className="qty">×{o.qty}</span>}
           </>
         ),
+      })
+    }
+    for (const l of leavers) {
+      if (s.serving?.customer.id === l.customerId) continue
+      const from = queueSpot(l.reason === 'noBuy' ? 0 : Math.min(l.queueIndex + 1, MAX_QUEUE_SHOWN - 1))
+      const { at, left: facingLeft } = along(leavePath(l.customerId, from), gone(l.from))
+      actors.push({
+        id: l.customerId,
+        segmentId: l.segmentId,
+        at,
+        cls: `exit${facingLeft ? ' flip' : ''}${selected === l.customerId ? ' sel' : ''}`,
+        title: `${l.name}：${l.reason === 'abandon' ? '等太久走了' : '沒買'}`,
+        onClick: () => setSelected(l.customerId),
       })
     }
   }
@@ -373,12 +406,12 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
       <div className="stage">
         <div className="map-wrap">
           <div className={`map${night ? ' night' : ''}`} style={bgOk ? { backgroundImage: `url(${artUrl(`backgrounds/${districtId}`)})` } : undefined}>
-            <div className="map-shop" style={{ ...pct([SHOP_SPOT.x, SHOP_SPOT.y]), width: `${(SHOP_SPOT.width / MAP_W) * 100}%` }}>
-              <span className="shop-sign">{shopName}</span>
-              <Art path={`shops/${shopTier}`} fallback={<div className="shop-block">本店</div>} />
-            </div>
+            <MapShop tier={shopTier} name={shopName} />
+            {bgOk && OCCLUDERS.map((o, i) => (
+              <div key={`occ${i}`} className="map-front" style={{ zIndex: o.base, backgroundImage: `url(${artUrl(`backgrounds/${districtId}`)})`, clipPath: `polygon(${o.shape.map(([x, y]) => `${(x / MAP_W) * 100}% ${(y / MAP_H) * 100}%`).join(', ')})` }} />
+            ))}
             {STAFF_SPOTS.map((spot, i) => (
-              <div key={i} className="map-staff" style={pct(spot)} title={`${POST_LABEL[i].label}：${crewNames[POST_LABEL[i].post].join('、') || '缺人'}`}>
+              <div key={i} className="map-staff" style={{ ...pct(spot), ...PERSON_STYLE }} title={`${POST_LABEL[i].label}：${crewNames[POST_LABEL[i].post].join('、') || '缺人'}`}>
                 <Art path={staffPath} fallback={<span className="person-block" />} />
               </div>
             ))}

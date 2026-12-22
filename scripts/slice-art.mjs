@@ -73,6 +73,27 @@ function keyOut(data, w, h) {
   return out
 }
 
+/** 去紫邊的分類：主體本身沒有洋紅色的圖。 */
+const DESPILL = new Set(['shops', 'customers', 'uniforms'])
+
+/** 透明邊緣往內 3 px 的殘留洋紅染色改成中性色（細桿子、輪廓線最明顯）。 */
+function despillEdges(rgba, w, h) {
+  const R = 3
+  const alpha = Buffer.alloc(w * h)
+  for (let i = 0; i < w * h; i++) alpha[i] = rgba[i * 4 + 3]
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const j = (y * w + x) * 4
+    const m = Math.min(rgba[j], rgba[j + 2]) - rgba[j + 1]
+    if (alpha[y * w + x] === 0 || m <= 0) continue
+    let edge = false
+    for (let dy = -R; dy <= R && !edge; dy++) for (let dx = -R; dx <= R; dx++) {
+      const nx = x + dx, ny = y + dy
+      if (nx >= 0 && ny >= 0 && nx < w && ny < h && alpha[ny * w + nx] < 128) { edge = true; break }
+    }
+    if (edge) { rgba[j] -= m; rgba[j + 2] -= m }
+  }
+}
+
 /** 沿一軸找有內容的區段（空白帶 ≥ minGap 才分開）。 */
 function segments(counts, minGap) {
   const segs = []
@@ -166,6 +187,7 @@ async function main() {
     const { data, info } = await sharp(src).removeAlpha().raw().toBuffer({ resolveWithObject: true })
     const { width: w, height: h } = info
     const rgba = keyOut(data, w, h)
+    if (DESPILL.has(dir)) despillEdges(rgba, w, h)
     let boxes, how
     if (forceGrid && forceGrid.cuts) {
       const xs = [0, ...forceGrid.cuts.map((c) => Math.round((c * w) / 1344)), w]
