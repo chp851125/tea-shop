@@ -3,8 +3,8 @@ import type { DistrictId } from './districts'
 
 // ---------- 每日固定支出 ----------
 
-/** 每日租金（依地區；商業區日後會比較高） */
-export const DAILY_RENT: Readonly<Record<DistrictId, number>> = { residential: 200 }
+/** 每日租金（依地區） */
+export const DAILY_RENT: Readonly<Record<DistrictId, number>> = { residential: 200, school: 220, business: 450, industrial: 160 }
 
 /** 開局三個基本員工（資料在 data/staff.ts 的 STARTERS）；每日薪水由在職員工的日薪加總 */
 

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DISTRICTS, START_DISTRICT, type DistrictId } from '../data/districts'
 import { ACHIEVEMENTS, ACHIEVEMENT_GROUPS } from '../data/achievements'
 import { ANNUAL_NAMES, CONTESTS, MONTH_FIRST_REWARD, RIVALS, type AnnualId } from '../data/honors'
 import { achievementCounts, rewardText, ruleProgress, snapshotOf, stampText, yearOf, type ContestResult, type HonorState } from '../game/honors'
@@ -7,6 +8,8 @@ import type { DayRecord } from '../game/report'
 import './AchievementsPage.css'
 
 interface Props {
+  districtId: DistrictId
+  cleared: readonly DistrictId[]
   honors: HonorState
   history: readonly DayRecord[]
   level: number
@@ -36,12 +39,12 @@ function Results({ list }: { list: ContestResult[] }) {
 }
 
 /** 成就、月排行、比賽與年度獎。 */
-export default function AchievementsPage({ honors, history, level, fame, reputation, bookSize, staff }: Props) {
+export default function AchievementsPage({ districtId, cleared, honors, history, level, fame, reputation, bookSize, staff }: Props) {
   const [tab, setTab] = useState<Tab>('achievements')
-  const snap = snapshotOf(honors, { history, staff, level, fame, reputation, bookSize })
+  const snap = snapshotOf(honors, { districtId, cleared, history, staff, level, fame, reputation, bookSize })
   const counts = achievementCounts(honors)
   const lockedCount = ACHIEVEMENTS.filter((a) => a.locked).length
-  const rival = RIVALS.residential
+  const rival = RIVALS[districtId]
   const boards = [...honors.boards].reverse()
 
   return (
@@ -56,7 +59,7 @@ export default function AchievementsPage({ honors, history, level, fame, reputat
       {tab === 'achievements' && (
         <>
           <p className="dim">
-            已達成 {counts.done} / {counts.open} 項；另有 {lockedCount} 項要等後續的地區與大賽開放後才能挑戰（🔒）。成就記錄隨存檔保存。
+            已達成 {counts.done} / {counts.open} 項；另有 {lockedCount} 項要等飲料大賽開放後才能挑戰（🔒）。成就記錄隨存檔保存。
           </p>
           {ACHIEVEMENT_GROUPS.map((g) => (
             <section key={g}>
@@ -110,9 +113,9 @@ export default function AchievementsPage({ honors, history, level, fame, reputat
                 <tr><th>月份</th><th>名次</th><th>你的營業額</th><th>對手營業額</th><th>你／對手 杯數</th><th>你／對手 評價</th><th>客訴</th></tr>
               </thead>
               <tbody>
-                {boards.map((b) => (
-                  <tr key={b.monthIndex} className={b.rank === 1 ? 'first' : ''}>
-                    <td>第 {yearOf(b.monthIndex)} 年 {b.month} 月</td>
+                {boards.map((b, i) => (
+                  <tr key={i} className={b.rank === 1 ? 'first' : ''}>
+                    <td>{DISTRICTS[b.district ?? START_DISTRICT].name} 第 {yearOf(b.monthIndex)} 年 {b.month} 月</td>
                     <td>{b.rank === 1 ? '🥇 第 1' : '🥈 第 2'}</td>
                     <td>{money(b.player.revenue)}</td>
                     <td>{money(b.rival.revenue)}</td>

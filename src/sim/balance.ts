@@ -1,7 +1,7 @@
 // 整體平衡檢查用的整局模擬：照 App.tsx 的一天流程，用純函式把遊戲從開局玩到 LV5（或破產）。
 // 三種打法：亂玩、普通、最佳化。只讀遊戲規則與資料檔，不改任何遊戲邏輯。
 import { CUSTOMER_SEGMENTS } from '../data/customers'
-import { DISTRICTS } from '../data/districts'
+import { DISTRICTS, START_DISTRICT, type DistrictId } from '../data/districts'
 import { EMPLOYEES } from '../data/employees'
 import { BASE_TEAS, INGREDIENTS } from '../data/ingredients'
 import { MAX_LEVEL } from '../data/levels'
@@ -24,7 +24,7 @@ import { appendRecord, buildDayRecord, currentMonthRevenue } from '../game/repor
 import { newGame, type GameData } from '../game/run'
 import { drawTasters, scoreRecipe, type Rng } from '../game/scoring'
 import { applySeason } from '../game/season'
-import { buyEquipment, buyGoods, buyItem, consumeBuffs, rollStock, unlockedSet, useItem, visibleGoods, visibleItems } from '../game/shop'
+import { districtSegments, buyEquipment, buyGoods, buyItem, consumeBuffs, rollStock, unlockedSet, useItem, visibleGoods, visibleItems } from '../game/shop'
 import { addSignatureCups, effectiveSignatureBonus, setSignature } from '../game/signature'
 import { assignPost, crewMods, planDuty, settleStaffDay, staffBuffs } from '../game/staff'
 import { advanceTrend, runningTrend } from '../game/trends'
@@ -88,6 +88,8 @@ export interface SimOptions {
   strategy: StrategyId
   seed: number
   startMonth: number
+  /** 模擬哪一區（預設住宅區） */
+  district?: DistrictId
   /** 最多模擬幾天（到 LV5 就提早結束） */
   maxDays: number
   /** 每天打烊後呼叫（除錯、畫趨勢用） */
@@ -124,9 +126,15 @@ interface Sim {
   memo: { menuLevel: number; menuMonth: number; lastHire: number }
 }
 
-const SEGMENTS = DISTRICTS.residential.segmentWeights
-const SEG_LIST = CUSTOMER_SEGMENTS.filter((s) => (SEGMENTS[s.id] ?? 0) > 0).map((s) => ({ seg: s, w: SEGMENTS[s.id] }))
-const SEG_WEIGHT_SUM = SEG_LIST.reduce((a, s) => a + s.w, 0)
+// 目前模擬那一區的客群（每局開始時設定）
+let SEG_LIST: { seg: (typeof CUSTOMER_SEGMENTS)[number]; w: number }[] = []
+let SEG_WEIGHT_SUM = 0
+
+function useSegments(districtId: DistrictId) {
+  const weights = DISTRICTS[districtId].segmentWeights
+  SEG_LIST = districtSegments(districtId).map((seg) => ({ seg, w: weights[seg.id] }))
+  SEG_WEIGHT_SUM = SEG_LIST.reduce((a, s) => a + s.w, 0)
+}
 
 // ---------- 配方候選 ----------
 
@@ -372,7 +380,7 @@ function optimalMenu(sim: Sim) {
 // ---------- 打法：採購 ----------
 
 function dailyFixed(sim: Sim): number {
-  return dailyFees('residential', sim.g.staff).salary + dailyFees('residential', sim.g.staff).rent
+  return dailyFees(sim.g.districtId, sim.g.staff).salary + dailyFees(sim.g.districtId, sim.g.staff).rent
 }
 
 function reserve(sim: Sim): number {
@@ -503,7 +511,7 @@ function staffing(sim: Sim) {
   // 只在現金寬裕、日薪不到日毛利兩成時才聘
   const recent = g.history.slice(-7)
   const daily = recent.length > 0 ? recent.reduce((a, r) => a + r.profit, 0) / recent.length : 0
-  const wageNow = dailyFees('residential', g.staff).salary
+  const wageNow = dailyFees(g.districtId, g.staff).salary
   const taken = new Set(g.staff.map((s) => s.id))
   const options = EMPLOYEES.filter((e) => !taken.has(e.id)).sort((a, b) => {
     const s = (e: typeof a) => Math.max(...POSTS.map((p) => (p === 'order' ? (e.stats.eloquence + e.stats.affinity) / 2 : p === 'shake' ? (e.stats.dexterity + e.stats.strength) / 2 : (e.stats.intelligence + e.stats.dexterity) / 2))) / e.expectedWage
@@ -553,7 +561,7 @@ function prepare(sim: Sim) {
 
 function playDay(sim: Sim): { record: ReturnType<typeof buildDayRecord>; orders: readonly Order[] } {
   const { g, rng, profile } = sim
-  const effects = planEffects(g.plan, 'residential')
+  const effects = planEffects(g.plan, g.districtId)
   const buffs = staffBuffs(g.shop)
   const duty = planDuty(g.staff, g.level, buffs)
   const crew = crewMods(g.staff, duty, buffs)
@@ -574,7 +582,7 @@ function playDay(sim: Sim): { record: ReturnType<typeof buildDayRecord>; orders:
   }
   const hit = resolved?.hit ? resolved.def : undefined
   const s: DayState = startDay(
-    { districtId: 'residential', month: g.month, weather: g.weather, level: g.level, fame: g.fame, reputation: g.reputation, drinks: g.drinks, regulars: g.regulars, nextRegularId: g.nextRegularId, trend: trendCat, ...mods },
+    { districtId: g.districtId, month: g.month, weather: g.weather, level: g.level, fame: g.fame, reputation: g.reputation, drinks: g.drinks, regulars: g.regulars, nextRegularId: g.nextRegularId, trend: trendCat, ...mods },
     rng,
   )
   // 營業：玩家會點擊招攬路人
@@ -591,7 +599,7 @@ function playDay(sim: Sim): { record: ReturnType<typeof buildDayRecord>; orders:
   const res = finishDay(s, rng)
   g.regulars = res.regulars
   g.nextRegularId = res.nextRegularId
-  const fees = { ...dailyFees('residential', g.staff), promo }
+  const fees = { ...dailyFees(g.districtId, g.staff), promo }
   const base = buildDayRecord(s, { month: g.month, day: g.date.day, weekday: g.date.weekday, weather: g.weather }, fees)
   const orders = s.orders
 
@@ -610,7 +618,7 @@ function playDay(sim: Sim): { record: ReturnType<typeof buildDayRecord>; orders:
   const settled = settleStaffDay(g.staff, duty, { cups: orders.length, fatigueRate: buffs.fatigueRate }, rng)
   const newDrinks = g.drinks.map((d) => orders.filter((o) => o.drinkId === d.id).reduce((acc, o) => recordRating(acc, o.overall), d))
   const hs = settleDay(g.honors, {
-    districtId: 'residential',
+    districtId: g.districtId,
     history: newHistory,
     drinks: newDrinks,
     staff: settled.staff,
@@ -647,7 +655,7 @@ function nextDay(sim: Sim) {
   }
   g.date = { day: d.day, weekday: d.weekday }
   const rolled = rollWeather(d.month, rng)
-  const r = rollEvent(g.events, { day: g.history.length, month: d.month, weather: rolled, level: g.level, reputation: g.reputation, hired: hiredCount(g.staff), districtId: 'residential' }, rng)
+  const r = rollEvent(g.events, { day: g.history.length, month: d.month, weather: rolled, level: g.level, reputation: g.reputation, hired: hiredCount(g.staff), districtId: g.districtId }, rng)
   let next = r.state
   const kind = r.fresh?.effect.staff
   if (kind) {
@@ -664,6 +672,8 @@ function nextDay(sim: Sim) {
 export function playGame(opts: SimOptions): GameResult {
   const rng = mulberry32(opts.seed)
   const g = newGame({ shopName: '模擬', startMonth: opts.startMonth, term: 'infinite' }, rng)
+  g.districtId = opts.district ?? START_DISTRICT
+  useSegments(g.districtId)
   const sim: Sim = { g, rng, profile: PROFILES[opts.strategy], strategy: opts.strategy, lastMenuDay: -99, memo: { menuLevel: 0, menuMonth: 0, lastHire: -99 } }
   const levelDay: Record<number, number> = { 1: 0 }
   const drinks: Record<string, DrinkTotals> = {}

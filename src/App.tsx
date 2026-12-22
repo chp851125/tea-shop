@@ -29,6 +29,10 @@ import { hiredCount, type HiredStaff } from './game/interview'
 import { crewMods, nameOf, planDuty, settleStaffDay, staffBuffs, staffWarnings, type Duty } from './game/staff'
 import { POSTS, type PostId } from './data/staff'
 import UpgradeDialog from './components/UpgradeDialog'
+import DistrictDialog from './components/DistrictDialog'
+import { clearedDistricts, openingDate, switchDistrict } from './game/district'
+import { DISTRICTS } from './data/districts'
+import { MAX_LEVEL } from './data/levels'
 import AchievementsPage from './components/AchievementsPage'
 import HonorDialog from './components/HonorDialog'
 import { achievementCounts, settleDay, type HonorReport, type HonorState } from './game/honors'
@@ -45,15 +49,15 @@ import './components/Title.css'
 
 type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats' | 'shop' | 'backpack' | 'marketing' | 'interview' | 'staff' | 'achievements'
 
-type Screen = { kind: 'title' } | { kind: 'game'; data: GameData; id: number }
+type Screen = { kind: 'title' } | { kind: 'game'; data: GameData; id: number; unsaved: boolean }
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>({ kind: 'title' })
   const [notice, setNotice] = useState('')
   const nextId = useRef(1)
-  const start = (data: GameData) => {
+  const start = (data: GameData, unsaved = false) => {
     setNotice('')
-    setScreen({ kind: 'game', data, id: nextId.current++ })
+    setScreen({ kind: 'game', data, id: nextId.current++, unsaved })
   }
   if (screen.kind === 'title') return <TitleScreen onStart={start} notice={notice} />
   return (
@@ -64,7 +68,12 @@ export default function App() {
         setScreen({ kind: 'title' })
       }}
     >
-      <Game initial={screen.data} onExit={() => setScreen({ kind: 'title' })} />
+      <Game
+        initial={screen.data}
+        unsaved={screen.unsaved}
+        onExit={() => setScreen({ kind: 'title' })}
+        onMove={(data) => start(data, true)}
+      />
     </ErrorBoundary>
   )
 }
@@ -90,8 +99,18 @@ interface Parts {
   honors: HonorState
 }
 
-function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
+interface GameProps {
+  initial: GameData
+  /** 一開始就算有未存檔進度（剛換區） */
+  unsaved: boolean
+  onExit: () => void
+  /** 換區：用新的遊戲狀態重開畫面 */
+  onMove: (data: GameData) => void
+}
+
+function Game({ initial, unsaved, onExit, onMove }: GameProps) {
   const config = initial.config
+  const districtId = initial.districtId
   const [page, setPage] = useState<Page>('mixing')
   // 配方冊、飲料清單
   const [book, setBook] = useState<RecipeBook>(() => new Set(initial.book))
@@ -127,7 +146,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
   const patchWorld = useCallback((patch: Partial<World>) => setWorld((w) => ({ ...w, ...patch })), [])
   const [phase, setPhase] = useState<Phase>('before')
   const unlocked = useMemo(() => unlockedSet(shop), [shop])
-  const effects = useMemo(() => planEffects(plan, 'residential'), [plan])
+  const effects = useMemo(() => planEffects(plan, districtId), [plan, districtId])
   // 今天的排班與員工帶來的效果（出杯速度、品質、招客）；開店時定案，打烊時依這份結算疲勞與經驗
   const buffs = useMemo(() => staffBuffs(shop), [shop])
   const duty = useMemo(() => planDuty(staff, level, buffs), [staff, level, buffs])
@@ -145,22 +164,26 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
 
   // 結束判定與結束畫面
   const reason = endReason({ config, level, history, wallet })
+  // 通關紀錄與換區
+  const cleared = clearedDistricts({ cleared: initial.cleared, districtId, level })
+  const [moving, setMoving] = useState(false)
   const [showEnd, setShowEnd] = useState(reason !== undefined)
   const left = daysLeft(config, history)
 
   // 存檔：只有按「儲存」才寫入。未存檔 = 目前任何一部分狀態與上次存檔／讀檔時不是同一份。
   const parts: Parts = { book, drinks, level, fame, reputation, month, history, wallet, shop, world, cleanliness, plan, trend, events, signature, staff, honors }
-  const savedParts = useRef<Parts>(parts)
+  const savedParts = useRef<Parts | null>(unsaved ? null : parts)
   const [, bump] = useState(0)
-  const dirty = (Object.keys(parts) as (keyof Parts)[]).some((k) => parts[k] !== savedParts.current[k])
+  const dirty = (Object.keys(parts) as (keyof Parts)[]).some((k) => parts[k] !== savedParts.current?.[k])
   const [savePanel, setSavePanel] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [savedMsg, setSavedMsg] = useState('')
   const canSave = phase === 'before' && reason === undefined
 
-  const buildSave = () => {
-    const game: GameData = {
+  const snapshot = (): GameData => ({
       config,
+      districtId,
+      cleared,
       level,
       fame,
       reputation,
@@ -182,9 +205,10 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
       signature,
       staff,
       honors,
-    }
-    return toSave(game, Date.now())
-  }
+  })
+  const buildSave = () => toSave(snapshot(), Date.now())
+  // 今天是否已打烊（影響新店的開張日）
+  const dayDone = phase === 'closed'
 
   useEffect(() => {
     if (!dirty) return
@@ -245,7 +269,8 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
     const newDrinks = drinks.map((d) => orders.filter((o) => o.drinkId === d.id).reduce((acc, o) => recordRating(acc, o.overall), d))
     // 榮譽：創意獎、月排行、比賽、年度獎、成就；獎勵（現金、知名度、口碑）一併入帳，再判斷升級
     const hs = settleDay(honors, {
-      districtId: 'residential',
+      districtId,
+      cleared,
       history: newHistory,
       drinks: newDrinks,
       staff: settled.staff,
@@ -282,7 +307,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
 
   // 換日：抽今天的事件（員工事件當場生效；颱風會改天氣）。回傳最後的天氣
   const onNewDay = (nextMonth: number, rolled: Weather): Weather => {
-    const r = rollEvent(events, { day: history.length, month: nextMonth, weather: rolled, level, reputation, hired: hiredCount(staff), districtId: 'residential' }, Math.random)
+    const r = rollEvent(events, { day: history.length, month: nextMonth, weather: rolled, level, reputation, hired: hiredCount(staff), districtId }, Math.random)
     let next = r.state
     const kind = r.fresh?.effect.staff
     if (kind) {
@@ -313,6 +338,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
     <>
       <div className="app-bar">
         <span className="shop-name">🍵 {config.shopName}</span>
+        <span className="dim">{DISTRICTS[districtId].icon} {DISTRICTS[districtId].name}</span>
         <span className="dim">{left === null ? '無限經營' : `期限剩 ${left} 天`}</span>
         <span className="spacer" />
         {savedMsg && !dirty && <span className="saved-ok">{savedMsg}</span>}
@@ -320,6 +346,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
         <button disabled={!canSave} title={canSave ? '' : '營業中不能存檔，打烊進入隔天後再存'} onClick={() => setSavePanel(true)}>
           💾 儲存
         </button>
+        {cleared.length > 0 && <button onClick={() => setMoving(true)}>🗺️ 換區</button>}
         <button onClick={() => (dirty ? setLeaving(true) : onExit())}>回標題</button>
       </div>
       <nav className="nav">
@@ -386,6 +413,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
       {/* 營業畫面保持掛載（一天進行到一半時切頁，時間暫停、狀態保留） */}
       <div hidden={page !== 'street'}>
         <StreetPage
+          districtId={districtId}
           active={page === 'street'}
           uniformTier={equipmentTier(shop, 'uniform')}
           level={level}
@@ -453,6 +481,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
       )}
       {page === 'shop' && (
         <ShopPage
+          districtId={districtId}
           wallet={wallet}
           shop={shop}
           level={level}
@@ -472,7 +501,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
       {page === 'backpack' && <BackpackPage shop={shop} staff={staff} onChange={setShop} onStaffChange={setStaff} />}
       {page === 'book' && <RecipeBookPage book={book} />}
       {page === 'achievements' && (
-        <AchievementsPage honors={honors} history={history} level={level} fame={fame} reputation={reputation} bookSize={book.size} staff={staff} />
+        <AchievementsPage districtId={districtId} cleared={cleared} honors={honors} history={history} level={level} fame={fame} reputation={reputation} bookSize={book.size} staff={staff} />
       )}
       {page === 'stats' && <StatsPage history={history} level={level} progress={progress} />}
       {savePanel && (
@@ -487,8 +516,32 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
           }}
         />
       )}
-      {report && <HonorDialog report={report} onClose={() => setReport(null)} />}
-      {upgraded !== null && <UpgradeDialog level={upgraded} onClose={() => setUpgraded(null)} />}
+      {report && <HonorDialog districtId={districtId} report={report} onClose={() => setReport(null)} />}
+      {upgraded !== null && (
+        <UpgradeDialog
+          level={upgraded}
+          onClose={() => setUpgraded(null)}
+          onSwitch={
+            upgraded >= MAX_LEVEL
+              ? () => {
+                  setUpgraded(null)
+                  setReport(null)
+                  setMoving(true)
+                }
+              : undefined
+          }
+        />
+      )}
+      {moving && (
+        <DistrictDialog
+          current={districtId}
+          cleared={cleared}
+          openMonth={openingDate({ month, day: world.date.day, weekday: world.date.weekday }, dayDone).month}
+          busy={phase === 'open'}
+          onClose={() => setMoving(false)}
+          onSwitch={(target) => onMove(switchDistrict(snapshot(), target, dayDone, Math.random))}
+        />
+      )}
       {leaving && (
         <ConfirmDialog
           title="有未存檔進度"

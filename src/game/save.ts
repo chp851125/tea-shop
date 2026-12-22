@@ -1,4 +1,5 @@
 import { START_FAME, START_REPUTATION } from '../data/business'
+import { DISTRICT_IDS, START_DISTRICT, type DistrictId } from '../data/districts'
 import { SUGAR_LEVELS } from '../data/scoring'
 import { BASE_TEAS, INGREDIENTS, METHODS } from '../data/ingredients'
 import { MAX_LEVEL } from '../data/levels'
@@ -57,6 +58,8 @@ const isInt = (v: unknown, min: number, max: number): v is number => isNum(v) &&
 const isStr = (v: unknown): v is string => typeof v === 'string'
 const isStrArr = (v: unknown): v is string[] => Array.isArray(v) && v.every(isStr)
 const isNumRecord = (v: unknown): boolean => isObj(v) && Object.values(v).every(isNum)
+
+const isDistrict = (v: unknown): v is DistrictId => isStr(v) && (DISTRICT_IDS as readonly string[]).includes(v)
 
 const BASE_IDS = new Set(BASE_TEAS.map((t) => t.id))
 const INGREDIENT_IDS = new Set(INGREDIENTS.map((i) => i.id))
@@ -144,6 +147,7 @@ function validStat(s: unknown): boolean {
 }
 
 function validBoard(b: unknown): boolean {
+  if (isObj(b) && b.district !== undefined && !isDistrict(b.district)) return false
   if (!isObj(b) || !isInt(b.monthIndex, 1, 1e6) || !isInt(b.month, 1, 12) || !validStamp(b.stamp)) return false
   if (!validStat(b.player) || !validStat(b.rival) || (b.rank !== 1 && b.rank !== 2)) return false
   return b.complaints === null || isNum(b.complaints)
@@ -162,6 +166,8 @@ function parseHonors(raw: unknown, history: DayRecord[]): HonorState | undefined
   if (!raw.boards.every(validBoard) || !raw.results.every(validResult)) return undefined
   if (!isInt(raw.streak, 0, 1e6) || !isInt(raw.bestStreak, 0, 1e6) || !isInt(raw.zeroMonths, 0, 1e6) || !isInt(raw.settledMonth, 0, 1e6)) return undefined
   if (!isStrArr(raw.majorKinds) || !isStrArr(raw.creativeDrinks)) return undefined
+  const carried = raw.carried
+  if (carried !== undefined && !(isObj(carried) && isNum(carried.cups) && isNum(carried.revenue))) return undefined
   const unlocked: HonorState['unlocked'] = {}
   for (const [id, st] of Object.entries(raw.unlocked)) {
     if (!validStamp(st)) return undefined
@@ -244,8 +250,13 @@ export function parseSave(raw: unknown): SaveData | undefined {
   if (!staff) return undefined
   const honors = parseHonors(raw.honors, raw.history as DayRecord[])
   if (!honors) return undefined
+  // 地區與通關紀錄是後來加的欄位：舊存檔都在住宅區，已到 LV5 的算通關
+  const districtId = raw.districtId === undefined ? START_DISTRICT : raw.districtId
+  if (!isDistrict(districtId)) return undefined
+  const cleared = raw.cleared === undefined ? (raw.level >= MAX_LEVEL ? [districtId] : []) : raw.cleared
+  if (!Array.isArray(cleared) || !cleared.every(isDistrict)) return undefined
   if (!validTrend(trend) || !validSignature(signature, raw.drinks as { id: string }[])) return undefined
-  return { ...raw, fame, reputation, cleanliness, plan, trend, events, signature, staff, honors } as unknown as SaveData
+  return { ...raw, districtId, cleared, fame, reputation, cleanliness, plan, trend, events, signature, staff, honors } as unknown as SaveData
 }
 
 // ---------- 讀寫 ----------

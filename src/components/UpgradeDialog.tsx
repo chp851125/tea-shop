@@ -4,10 +4,12 @@ interface Props {
   /** 剛升到的等級 */
   level: number
   onClose: () => void
+  /** 有值時（剛通關這一區）提供換區選項 */
+  onSwitch?: () => void
 }
 
 /** 升級時顯示解鎖內容。 */
-export default function UpgradeDialog({ level, onClose }: Props) {
+export default function UpgradeDialog({ level, onClose, onSwitch }: Props) {
   const groups = levelUnlocks(level)
   return (
     <div className="dialog-back" onClick={onClose}>
@@ -27,9 +29,11 @@ export default function UpgradeDialog({ level, onClose }: Props) {
             </ul>
           </>
         )}
+        {onSwitch && <p>這一區通關了！可以換到其他地區從頭挑戰，或留下來繼續經營（之後隨時可以換區）。</p>}
         <div className="dialog-actions">
+          {onSwitch && <button onClick={onSwitch}>換區</button>}
           <button className="st-primary" onClick={onClose}>
-            知道了
+            {onSwitch ? '繼續經營' : '知道了'}
           </button>
         </div>
       </div>
