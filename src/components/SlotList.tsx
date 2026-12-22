@@ -1,5 +1,6 @@
 import type { SlotView } from '../game/save'
 import { TERMS } from '../data/run'
+import { DISTRICTS } from '../data/districts'
 
 /** 存檔格的一行摘要。 */
 export function describeSlot(v: SlotView): string {
@@ -7,7 +8,7 @@ export function describeSlot(v: SlotView): string {
   if (v.kind === 'broken') return '⚠ 存檔資料損毀，無法讀取（可刪除）'
   const d = v.data
   const term = TERMS.find((t) => t.id === d.config.term)?.label ?? ''
-  return `${d.config.shopName}｜${d.month} 月 ${d.date.day} 日｜LV${d.level}｜現金 $${Math.round(d.wallet.cash)}｜第 ${d.history.length} 天｜期限：${term}`
+  return `${d.config.shopName}｜${DISTRICTS[d.districtId].name}｜${d.month} 月 ${d.date.day} 日｜LV${d.level}｜現金 $${Math.round(d.wallet.cash)}｜第 ${d.history.length} 天｜期限：${term}`
 }
 
 export function formatTime(ms: number): string {

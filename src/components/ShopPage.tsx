@@ -25,6 +25,7 @@ import {
   type ShopState,
   type TasteKey,
 } from '../game/shop'
+import type { DistrictId } from '../data/districts'
 import './ShopPage.css'
 
 type Tab = 'goods' | 'items' | 'equipment' | 'survey'
@@ -36,6 +37,7 @@ const INGREDIENT_BY_ID = new Map(INGREDIENTS.map((i) => [i.id, i]))
 const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`
 
 interface Props {
+  districtId: DistrictId
   wallet: Wallet
   shop: ShopState
   level: number
@@ -45,10 +47,10 @@ interface Props {
 }
 
 /** 商店：素材、道具、設備三份清單，加上付費市調。 */
-export default function ShopPage({ wallet, shop, level, month, onChange }: Props) {
+export default function ShopPage({ districtId, wallet, shop, level, month, onChange }: Props) {
   const [tab, setTab] = useState<Tab>('goods')
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | undefined>()
-  const [segmentId, setSegmentId] = useState(() => districtSegments('residential')[0].id)
+  const [segmentId, setSegmentId] = useState(() => districtSegments(districtId)[0].id)
 
   const apply = (r: ShopResult) => {
     if (r.ok) {
@@ -184,7 +186,7 @@ export default function ShopPage({ wallet, shop, level, month, onChange }: Props
             付費市調：每次 {money(SURVEY_COST)}，隨機揭露某個客群 {SURVEY_REVEAL_COUNT} 項尚未掌握的口味喜好（只給程度，不給數字）。
           </p>
           <div className="shop-seg-list">
-            {districtSegments('residential').map((s) => (
+            {districtSegments(districtId).map((s) => (
               <button key={s.id} className={s.id === segmentId ? 'on' : ''} onClick={() => setSegmentId(s.id)}>
                 {s.name}（{shop.survey[s.id]?.length ?? 0}/{TASTE_KEYS.length}）
               </button>

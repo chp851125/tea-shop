@@ -9,6 +9,7 @@ import { nextDate, weekdayName } from '../game/calendar'
 import { effectiveSpeed, formatClock, hourOf, isNight, stepsFor, type Speed } from '../game/clock'
 import type { EventedMods, EventView } from '../game/events'
 import { finishDay, recruit, startDay, tick, type DayState, type Order, type Regular } from '../game/day'
+import type { DistrictId } from '../data/districts'
 import type { Drink, DrinkCategory } from '../game/drinks'
 import { buildMenu } from '../game/order'
 import { buildDayRecord, type DayRecord, type LevelProgress } from '../game/report'
@@ -122,6 +123,7 @@ interface Props {
   ended: boolean
   onShowEnd: () => void
   /** 在職員工（算薪水用）、今天各崗位上班的人名（街景顯示）、開店前的提醒（缺人、過勞） */
+  districtId: DistrictId
   staff: readonly HiredStaff[]
   crewNames: Record<PostId, string[]>
   staffWarnings: string[]
@@ -129,7 +131,7 @@ interface Props {
   onDayFinished: (orders: readonly Order[], record: Omit<DayRecord, 'dayIndex' | 'monthIndex'>) => void
 }
 
-export default function StreetPage({ uniformTier = 1, active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, modifiers, trend, cleanliness, promoCost, staff, crewNames, staffWarnings, onShopOpen, world, onWorld, onNewDay, event, onPhase, ended, onShowEnd, onDayFinished }: Props) {
+export default function StreetPage({ districtId, uniformTier = 1, active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, modifiers, trend, cleanliness, promoCost, staff, crewNames, staffWarnings, onShopOpen, world, onWorld, onNewDay, event, onPhase, ended, onShowEnd, onDayFinished }: Props) {
   const [phase, setPhase] = useState<Phase>('before')
   const [userSpeed, setUserSpeed] = useState<Speed>('normal')
   const { date, weather, regulars, nextRegularId } = world
@@ -156,7 +158,7 @@ export default function StreetPage({ uniformTier = 1, active, level, month, onMo
     const res = finishDay(s, Math.random)
     const L = live.current
     L.onWorld({ regulars: res.regulars, nextRegularId: res.nextRegularId })
-    L.onDayFinished(s.orders, buildDayRecord(s, { month: s.config.month, day: L.date.day, weekday: L.date.weekday, weather: L.weather }, { ...dailyFees('residential', L.staff), promo: promoPaidRef.current }))
+    L.onDayFinished(s.orders, buildDayRecord(s, { month: s.config.month, day: L.date.day, weekday: L.date.weekday, weather: L.weather }, { ...dailyFees(districtId, L.staff), promo: promoPaidRef.current }))
     setPhase('closed')
   }
 
@@ -205,7 +207,7 @@ export default function StreetPage({ uniformTier = 1, active, level, month, onMo
 
   const openShop = () => {
     const s = startDay(
-      { districtId: 'residential', month, weather, level, fame, reputation, drinks, regulars, nextRegularId, trend, ...modifiers },
+      { districtId, month, weather, level, fame, reputation, drinks, regulars, nextRegularId, trend, ...modifiers },
       Math.random,
     )
     promoPaidRef.current = promoCost
@@ -240,11 +242,11 @@ export default function StreetPage({ uniformTier = 1, active, level, month, onMo
   const s = dayRef.current
   const nowF = s ? s.now + carryRef.current : 0
   const hour = s ? hourOf(Math.min(s.now, s.endSec - 1)) : 10
-  const bgOk = useArtOk('backgrounds/residential')
+  const bgOk = useArtOk(`backgrounds/${districtId}`)
   const night = phase === 'open' && isNight(month, hour)
   const profitSoFar = s ? s.orders.reduce((a, o) => a + o.price - o.cost, 0) : 0
   const cash = wallet.cash + (phase === 'open' ? profitSoFar : 0)
-  const fees = dailyFees('residential', staff)
+  const fees = dailyFees(districtId, staff)
   const left = graceLeft(wallet)
   const canAffordPromo = promoCost <= 0 || wallet.cash >= promoCost
   const orderOf = (customerId: number) => s?.orders.find((o) => o.customerId === customerId)
@@ -284,7 +286,7 @@ export default function StreetPage({ uniformTier = 1, active, level, month, onMo
       </div>
 
       <div className="st-main">
-        <div className={`scene${night ? ' night' : ''}${bgOk ? ' art' : ''}`} style={bgOk ? { backgroundImage: `url(${artUrl('backgrounds/residential')})` } : undefined}>
+        <div className={`scene${night ? ' night' : ''}${bgOk ? ' art' : ''}`} style={bgOk ? { backgroundImage: `url(${artUrl(`backgrounds/${districtId}`)})` } : undefined}>
           <div className="sc-ground" />
           <div className="sc-walk" />
           <div className="sc-road" />

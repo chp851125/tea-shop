@@ -2,6 +2,7 @@ import { START_CASH, START_FAME, START_REPUTATION } from '../data/business'
 import { DEFAULT_SHOP_NAME, SHOP_NAME_MAX, TERMS, type TermId } from '../data/run'
 import type { Weather } from '../data/weather'
 import { MAX_LEVEL } from '../data/levels'
+import { START_DISTRICT, type DistrictId } from '../data/districts'
 import { DAYS_IN_MONTH } from './calendar'
 import type { Drink } from './drinks'
 import { newWallet, type Wallet } from './finance'
@@ -29,6 +30,10 @@ export interface RunConfig {
 /** 一局遊戲的完整狀態。存檔 = 這份資料 + 版本號與存檔時間。 */
 export interface GameData {
   config: RunConfig
+  /** 目前開店的地區 */
+  districtId: DistrictId
+  /** 通關（到過 LV5）的地區 */
+  cleared: DistrictId[]
   level: number
   fame: number
   reputation: number
@@ -81,6 +86,8 @@ export function newGame(config: RunConfig, rng: Rng): GameData {
   const cfg = { ...config, shopName: cleanShopName(config.shopName) }
   return {
     config: cfg,
+    districtId: START_DISTRICT,
+    cleared: [],
     level: 1,
     fame: START_FAME,
     reputation: START_REPUTATION,

@@ -36,7 +36,7 @@ export interface RivalDef {
   maxRep: number
 }
 
-/** 各地區的對手店（第一版只有住宅區）。 */
+/** 各地區的對手店。 */
 export const RIVALS: Readonly<Record<DistrictId, RivalDef>> = {
   residential: {
     name: '暖暖手作茶坊',
@@ -54,6 +54,33 @@ export const RIVALS: Readonly<Record<DistrictId, RivalDef>> = {
     baseRep: 50,
     repGrowth: 0.8,
     maxRep: 85,
+  },
+  school: {
+    name: '放課鈴冰飲站',
+    owner: '阿哲',
+    icon: '🛎️',
+    blurb: '校門口的年輕老闆，靠大杯便宜和跟流行吸引學生。',
+    baseRevenue: 38000, growth: 0.05, maxRevenue: 260000, noise: 0.16,
+    baseScore: 6.4, scoreGrowth: 0.045, maxScore: 8.0,
+    avgPrice: 40, baseRep: 48, repGrowth: 0.9, maxRep: 84,
+  },
+  business: {
+    name: '秒取茶吧',
+    owner: '程經理',
+    icon: '⏱️',
+    blurb: '辦公大樓一樓的連鎖式小店，出杯快、流程一絲不苟。',
+    baseRevenue: 48000, growth: 0.045, maxRevenue: 300000, noise: 0.1,
+    baseScore: 6.8, scoreGrowth: 0.04, maxScore: 8.2,
+    avgPrice: 55, baseRep: 52, repGrowth: 0.8, maxRep: 86,
+  },
+  industrial: {
+    name: '大桶伯茶攤',
+    owner: '火伯',
+    icon: '🛢️',
+    blurb: '廠區旁做了很多年的茶攤，料多味重，整班整班地訂。',
+    baseRevenue: 34000, growth: 0.045, maxRevenue: 240000, noise: 0.14,
+    baseScore: 6.5, scoreGrowth: 0.04, maxScore: 7.9,
+    avgPrice: 40, baseRep: 50, repGrowth: 0.8, maxRep: 84,
   },
 }
 

@@ -1,6 +1,6 @@
 import { ACHIEVEMENTS, type AchievementDef, type AchieveRule } from '../data/achievements'
 import { EVENT_CASH_SCALE } from '../data/events'
-import type { DistrictId } from '../data/districts'
+import { START_DISTRICT, type DistrictId } from '../data/districts'
 import {
   ANNUAL,
   ANNUAL_MIN_DAYS,
@@ -54,6 +54,8 @@ export interface MonthBoard {
   player: MonthStat
   rival: MonthStat
   rank: 1 | 2
+  /** 在哪一區（舊存檔沒有 = 住宅區） */
+  district?: DistrictId
   /** 當月客訴數；舊存檔沒有紀錄為 null */
   complaints: number | null
 }
@@ -92,6 +94,8 @@ export interface HonorState {
   zeroMonths: number
   /** 已結算到第幾個遊戲月（monthIndex） */
   settledMonth: number
+  /** 換區前累計賣出的杯數與營業額（換區後歷史紀錄重來，成就仍接著算；沒換過區沒有這欄） */
+  carried?: { cups: number; revenue: number }
 }
 
 export function newHonors(): HonorState {
@@ -304,6 +308,8 @@ function settleAnnual(monthIndex: number, history: readonly DayRecord[], c: DayC
 
 export interface DayContext {
   districtId: DistrictId
+  /** 之前通關過的地區（目前這區到 LV5 由 level 判斷） */
+  cleared?: readonly DistrictId[]
   /** 已含今天的紀錄 */
   history: readonly DayRecord[]
   /** 已含今天評分的飲料 */
@@ -382,7 +388,7 @@ export function settleDay(prev: HonorState, c: DayContext): DaySettle {
       const rank: 1 | 2 = player.revenue > rival.revenue ? 1 : 2
       const known = recs.every((r) => r.complaints !== undefined)
       const complaints = known ? sum(recs, (r) => r.complaints ?? 0) : null
-      const board: MonthBoard = { monthIndex: k, month, stamp: kStamp, player, rival, rank, complaints }
+      const board: MonthBoard = { monthIndex: k, month, stamp: kStamp, player, rival, rank, complaints, district: c.districtId }
       h = { ...h, boards: [...h.boards, board] }
       report.boards.push(board)
       if (rank === 1) {
@@ -464,12 +470,16 @@ export interface Snapshot {
   majorKinds: readonly string[]
   contestWins: ReadonlySet<string>
   bestShopWins: number
+  /** 通關過（到過 LV5）的地區 */
+  cleared: ReadonlySet<string>
+  /** 拿過月排行第一的地區 */
+  firstIn: ReadonlySet<string>
 }
 
-export function snapshotOf(h: HonorState, c: Pick<DayContext, 'history' | 'staff' | 'level' | 'fame' | 'reputation' | 'bookSize'>): Snapshot {
+export function snapshotOf(h: HonorState, c: Pick<DayContext, 'districtId' | 'cleared' | 'history' | 'staff' | 'level' | 'fame' | 'reputation' | 'bookSize'>): Snapshot {
   return {
-    totalCups: sum(c.history, (r) => r.cups),
-    totalRevenue: sum(c.history, (r) => r.revenue),
+    totalCups: (h.carried?.cups ?? 0) + sum(c.history, (r) => r.cups),
+    totalRevenue: (h.carried?.revenue ?? 0) + sum(c.history, (r) => r.revenue),
     fame: c.fame,
     reputation: c.reputation,
     level: c.level,
@@ -482,6 +492,8 @@ export function snapshotOf(h: HonorState, c: Pick<DayContext, 'history' | 'staff
     majorKinds: h.majorKinds,
     contestWins: new Set(h.results.filter((r) => r.kind === 'contest' && r.won).map((r) => r.id)),
     bestShopWins: h.results.filter((r) => r.id === 'bestShop' && r.won).length,
+    cleared: new Set([...(c.cleared ?? []), ...(c.level >= MAX_LEVEL ? [c.districtId] : [])]),
+    firstIn: new Set(h.boards.filter((b) => b.rank === 1).map((b) => b.district ?? START_DISTRICT)),
   }
 }
 
@@ -509,7 +521,7 @@ export function ruleMet(rule: AchieveRule, s: Snapshot): boolean {
     case 'contestWin': return s.contestWins.has(rule.contest)
     case 'bestShopWin': return s.bestShopWins > 0
     case 'majorKind': return s.majorKinds.includes(rule.id)
-    case 'districtMaster': return rule.district === 'residential' && s.level >= MAX_LEVEL && s.rankFirst >= 1
+    case 'districtMaster': return s.cleared.has(rule.district) && s.firstIn.has(rule.district)
     case 'grandContest': return false
     default: {
       const p = ruleProgress(rule, s)

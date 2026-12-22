@@ -1,3 +1,4 @@
+import type { DistrictId } from '../data/districts'
 import { ANNUAL_NAMES, CONTESTS, RIVALS } from '../data/honors'
 import { rewardText, type HonorReport } from '../game/honors'
 
@@ -13,8 +14,8 @@ function nameOf(id: string, kind: 'contest' | 'annual'): string {
 }
 
 /** 月底結算：本月排行、比賽與年度獎的結果。 */
-export default function HonorDialog({ report, onClose }: { report: HonorReport; onClose: () => void }) {
-  const rival = RIVALS.residential
+export default function HonorDialog({ districtId, report, onClose }: { districtId: DistrictId; report: HonorReport; onClose: () => void }) {
+  const rival = RIVALS[districtId]
   return (
     <div className="dialog-back" onClick={onClose}>
       <div className="dialog honor-dialog" role="dialog" aria-modal="true" aria-label="月結算" onClick={(e) => e.stopPropagation()}>
