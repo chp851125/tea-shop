@@ -19,4 +19,9 @@ export const PRICE_SENSITIVITY: Readonly<Record<string, number>> = {
   esports_kid: 1.3,
   teacher: 0.8,
   pickup_dad: 0.9,
+  welder: 0.9,
+  trucker: 0.8,
+  line_lead: 1.1,
+  qc: 0.9,
+  canteen: 1.2,
 }

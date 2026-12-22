@@ -2,6 +2,7 @@
 import type { DistrictId } from './districts'
 import type { Weather } from './weather'
 import type { DayType } from './school'
+import type { FactoryDayType } from './factory'
 
 /** 前幾天（開局算起、history.length < 此值）不會出現重大事件 */
 export const EVENT_QUIET_DAYS = 7
@@ -29,6 +30,8 @@ export interface EventEffect {
   recruit?: number
   /** 原料成本倍率 */
   cost?: number
+  /** 揪團機率倍率（工業區） */
+  bulk?: number
   /** 客群出現權重倍率 */
   segment?: Readonly<Record<string, number>>
   /** 天氣強制改成這個（颱風） */
@@ -59,8 +62,8 @@ export interface EventCondition {
   minReputation?: number
   /** 需要至少 1 位應徵來的員工 */
   needsHired?: boolean
-  /** 只在這些日型發生（文教區校曆） */
-  dayTypes?: readonly DayType[]
+  /** 只在這些日型發生（文教區校曆、工業區廠區行事曆） */
+  dayTypes?: readonly (DayType | FactoryDayType)[]
 }
 
 export type EventKind = 'bad' | 'good' | 'neutral'
@@ -268,5 +271,41 @@ export const EVENTS: readonly EventDef[] = [
     omen: '社團海報貼到店門口了：明天成果發表，熱舞社和電競社會整群出動。',
     text: '社團成果發表結束，社員們成群結隊來慶功。',
     effect: { traffic: 1.3, segment: { dance_club: 2.5, esports_kid: 2.5 } },
+  },
+  // ---- 工業區專屬 ----
+  {
+    id: 'rush_order', name: '急單趕工', icon: '📦', kind: 'good', chance: 0.03, cooldown: 20, days: [2, 3],
+    condition: { districts: ['industrial'], dayTypes: ['shift', 'overtime'] },
+    omen: '聽說大廠接到急單，明天起連續趕工：代買會暴增，但每個人都在趕時間。',
+    text: '急單趕工中，班長們整組整組地訂。',
+    effect: { traffic: 1.2, patience: 0.85, bulk: 1.6 },
+  },
+  {
+    id: 'payday', name: '發薪日', icon: '💵', kind: 'good', chance: 0.035, cooldown: 25, days: [1, 1],
+    condition: { districts: ['industrial'], dayTypes: ['shift', 'overtime'] },
+    omen: '明天廠區發薪水，請客的人會變多。',
+    text: '發薪日！大家搶著請同事喝飲料。',
+    effect: { traffic: 1.15, bulk: 1.8 },
+  },
+  {
+    id: 'air_alert', name: '空污紅色警報', icon: '🌫️', kind: 'bad', chance: 0.03, cooldown: 15, days: [1, 2],
+    condition: { districts: ['industrial'], months: [11, 12, 1, 2, 3] },
+    omen: '環境部預報：明天空品紅色警示，大家會盡量待在廠房裡。',
+    text: '空氣灰濛濛，沒什麼人想在外面排隊。',
+    effect: { traffic: 0.75, join: -0.04, clean: -6 },
+  },
+  {
+    id: 'line_stop', name: '產線停工', icon: '⛔', kind: 'bad', chance: 0.012, cooldown: 40, days: [1, 1],
+    condition: { districts: ['industrial'], dayTypes: ['shift', 'overtime'] },
+    text: '大廠產線臨時停工，整批人提早回家了。',
+    effect: { traffic: 0.55, bulk: 0.3 },
+  },
+  {
+    id: 'safety_week', name: '工安稽核週', icon: '🦺', kind: 'neutral', chance: 0.015, cooldown: 90, days: [3, 3],
+    condition: { districts: ['industrial'], dayTypes: ['shift', 'overtime'] },
+    omen: '廠區公告工安稽核：外食要登記。店裡夠乾淨的話，有機會列入合格訂購名單。',
+    text: '工安稽核週，代買要登記，大家懶得揪團。',
+    effect: { bulk: 0.4, patience: 0.9 },
+    check: { clean: 65, pass: { bulk: 1.5, rep: 1, fame: 5 }, passText: '工安稽核週，你的店很乾淨，被列入合格訂購名單，訂單反而變多。' },
   },
 ]

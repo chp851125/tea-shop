@@ -58,6 +58,12 @@
 .sc-gate { position: absolute; left: 2%; top: 26%; width: 11%; height: 16%; border: 6px solid #7d93b8; border-bottom: 0; border-radius: 6px 6px 0 0; box-sizing: border-box; pointer-events: none; }
 .sc-gate span { position: absolute; left: 50%; top: -20px; transform: translateX(-50%); white-space: nowrap; font-size: 11px; background: #7d93b8; color: #fff; padding: 0 6px; border-radius: 3px; }
 .sc-rush { position: absolute; left: 34%; top: 4%; transform: translateX(-50%); padding: 3px 12px; border-radius: 12px; background: #d98c3f; color: #fff; font-size: 13px; font-weight: bold; z-index: 6; white-space: nowrap; }
+.sc-plant { position: absolute; left: 2%; top: 24%; width: 16%; height: 18%; background: #9a9ea6; border: 1px solid #6c7079; pointer-events: none; }
+.sc-plant i { position: absolute; bottom: 100%; width: 14%; height: 55%; background: #8b5a4a; }
+.sc-plant i:first-child { left: 12%; }
+.sc-plant i:nth-child(2) { left: 36%; height: 80%; }
+.sc-plant span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; font-size: 11px; color: #fff; }
+.sc-qty { position: absolute; left: 100%; top: -4px; padding: 0 4px; border-radius: 8px; background: #b5503c; color: #fff; font-size: 11px; font-weight: bold; white-space: nowrap; pointer-events: none; }
 .st-event { text-align: left; margin: 8px 0; padding: 8px 10px; border-radius: 6px; font-size: 13px; background: #fff3d6; border: 1px solid #e6c46a; }
 .st-event.good { background: #e7f5df; border-color: #9bcb86; }
 .st-event.bad { background: #fbe9e5; border-color: #e3a79c; }

@@ -19,6 +19,7 @@ export type AchieveRule =
   | { type: 'districtMaster'; district: string }
   | { type: 'grandContest' }
   | { type: 'schoolStat'; key: 'rushBest' | 'examCups' | 'vacationRevenue' | 'coinBest'; count: number }
+  | { type: 'factoryStat'; key: 'shiftBest' | 'bulkBest' | 'bigOrder' | 'overtimeCups'; count: number }
 
 export interface AchievementDef {
   id: string
@@ -32,7 +33,7 @@ export interface AchievementDef {
   locked?: string
 }
 
-export const ACHIEVEMENT_GROUPS = ['比賽', '月排行', '飲料', '營業', '名聲', '員工', '經營', '文教區', '地區與大賽'] as const
+export const ACHIEVEMENT_GROUPS = ['比賽', '月排行', '飲料', '營業', '名聲', '員工', '經營', '文教區', '工業區', '地區與大賽'] as const
 
 const LOCKED_GRAND = '尚未開放：飲料大賽還沒推出'
 
@@ -85,6 +86,11 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'school_exam', group: '文教區', name: '考生補給站', icon: '📝', desc: '文教區考試週累計賣出 2,000 杯', rule: { type: 'schoolStat', key: 'examCups', count: 2000 } },
   { id: 'school_vacation', group: '文教區', name: '假期不打烊', icon: '🏖️', desc: '文教區寒暑假累計營業額 $200,000', rule: { type: 'schoolStat', key: 'vacationRevenue', count: 200000 } },
   { id: 'school_coin', group: '文教區', name: '銅板價王者', icon: '🪙', desc: '文教區單日賣出 150 杯以上，且平均每杯不超過 $45', rule: { type: 'schoolStat', key: 'coinBest', count: 150 } },
+  // ---- 工業區 ----
+  { id: 'ind_shift', group: '工業區', name: '交接班守門員', icon: '⏰', desc: '工業區單日在交接班時段賣出 300 杯', rule: { type: 'factoryStat', key: 'shiftBest', count: 300 } },
+  { id: 'ind_bulk', group: '工業區', name: '整廠外送台', icon: '📦', desc: '工業區單日團購賣出 250 杯', rule: { type: 'factoryStat', key: 'bulkBest', count: 250 } },
+  { id: 'ind_big', group: '工業區', name: '一單十一杯', icon: '🧾', desc: '工業區接到一張 11 杯的大單（口碑越高單越大）', rule: { type: 'factoryStat', key: 'bigOrder', count: 11 } },
+  { id: 'ind_overtime', group: '工業區', name: '加班戰友', icon: '🔥', desc: '工業區趕工期累計賣出 8,000 杯', rule: { type: 'factoryStat', key: 'overtimeCups', count: 8000 } },
   // ---- 地區與大賽 ----
   { id: 'master_residential', group: '地區與大賽', name: '住宅區稱霸', icon: '🏘️', desc: '住宅區達到 LV5，並拿過至少一次月排行第一', rule: { type: 'districtMaster', district: 'residential' } },
   { id: 'master_school', group: '地區與大賽', name: '文教區稱霸', icon: '🏫', desc: '文教區達到 LV5，並拿過至少一次月排行第一', rule: { type: 'districtMaster', district: 'school' } },

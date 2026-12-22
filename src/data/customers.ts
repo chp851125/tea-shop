@@ -59,4 +59,11 @@ export const CUSTOMER_SEGMENTS: readonly CustomerSegment[] = [
   { id: 'esports_kid', name: '電競社員', gender: 'male', prefs: p(9, 1, 1, 7, 3), noAlcohol: true, district: 'school' },
   { id: 'teacher', name: '班導師', gender: 'female', prefs: p(3, 2, 5, 4, 6), noAlcohol: false, district: 'school' },
   { id: 'pickup_dad', name: '接送爸爸', gender: 'male', prefs: p(3, 3, 2, 3, 4), noAlcohol: false, district: 'school' },
+  // 工業區專屬（男女各三）
+  { id: 'forklift', name: '堆高機手', gender: 'male', prefs: p(9, 2, 1, 8, 4), noAlcohol: true, district: 'industrial' },
+  { id: 'welder', name: '焊接師傅', gender: 'male', prefs: p(7, 7, 1, 5, 4), noAlcohol: false, district: 'industrial' },
+  { id: 'trucker', name: '貨車司機', gender: 'male', prefs: p(4, 1, 8, 7, 6), noAlcohol: true, district: 'industrial' },
+  { id: 'line_lead', name: '產線班長', gender: 'female', prefs: p(8, 3, 3, 8, 6), noAlcohol: false, district: 'industrial' },
+  { id: 'qc', name: '品管員', gender: 'female', prefs: p(4, 4, 6, 6, 8), noAlcohol: false, district: 'industrial' },
+  { id: 'canteen', name: '團膳阿姨', gender: 'female', prefs: p(9, 2, 2, 9, 7), noAlcohol: false, district: 'industrial' },
 ]
