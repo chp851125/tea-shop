@@ -95,11 +95,21 @@ export interface HonorState {
   /** 已結算到第幾個遊戲月（monthIndex） */
   settledMonth: number
   /** 換區前累計賣出的杯數與營業額（換區後歷史紀錄重來，成就仍接著算；沒換過區沒有這欄） */
-  carried?: { cups: number; revenue: number }
+  carried?: { cups: number; revenue: number; days?: number }
   /** 文教區累計（成就用）：放學時段單日最多杯、考試週杯數、寒暑假營業額、銅板價單日最多杯 */
   school?: SchoolStats
   /** 工業區累計（成就用）：交接班單日最多杯、團購單日最多杯、最大一單、趕工期杯數 */
   factory?: FactoryStats
+  /** 飲料大賽紀錄（沒參加過沒有這欄） */
+  grand?: GrandRecord
+}
+
+export interface GrandRecord {
+  attempts: number
+  wins: number
+  /** 四回合總分的最佳成績 */
+  bestTotal: number
+  firstWin?: Stamp
 }
 
 export interface FactoryStats {
@@ -503,6 +513,16 @@ export function settleDay(prev: HonorState, c: DayContext): DaySettle {
 
 // ---------- 成就判定 ----------
 
+/** 直接達成指定成就（不在每天打烊時判定的那些）；已達成的不重複。 */
+export function unlockAchievements(h: HonorState, ids: readonly string[], stamp: Stamp): { honors: HonorState; notes: string[] } {
+  const fresh = ACHIEVEMENTS.filter((a) => ids.includes(a.id) && !h.unlocked[a.id])
+  if (fresh.length === 0) return { honors: h, notes: [] }
+  return {
+    honors: { ...h, unlocked: { ...h.unlocked, ...Object.fromEntries(fresh.map((a) => [a.id, stamp])) } },
+    notes: fresh.map((a) => `🏅 成就達成：${a.icon}「${a.name}」`),
+  }
+}
+
 export interface Snapshot {
   totalCups: number
   totalRevenue: number
@@ -524,6 +544,7 @@ export interface Snapshot {
   firstIn: ReadonlySet<string>
   school: SchoolStats
   factory: FactoryStats
+  grandWins: number
 }
 
 export function snapshotOf(h: HonorState, c: Pick<DayContext, 'districtId' | 'cleared' | 'history' | 'staff' | 'level' | 'fame' | 'reputation' | 'bookSize'>): Snapshot {
@@ -544,6 +565,7 @@ export function snapshotOf(h: HonorState, c: Pick<DayContext, 'districtId' | 'cl
     bestShopWins: h.results.filter((r) => r.id === 'bestShop' && r.won).length,
     school: h.school ?? NO_SCHOOL,
     factory: h.factory ?? NO_FACTORY,
+    grandWins: h.grand?.wins ?? 0,
     cleared: new Set([...(c.cleared ?? []), ...(c.level >= MAX_LEVEL ? [c.districtId] : [])]),
     firstIn: new Set(h.boards.filter((b) => b.rank === 1).map((b) => b.district ?? START_DISTRICT)),
   }
@@ -576,7 +598,7 @@ export function ruleMet(rule: AchieveRule, s: Snapshot): boolean {
     case 'bestShopWin': return s.bestShopWins > 0
     case 'majorKind': return s.majorKinds.includes(rule.id)
     case 'districtMaster': return s.cleared.has(rule.district) && s.firstIn.has(rule.district)
-    case 'grandContest': return false
+    case 'grandContest': return s.grandWins > 0
     default: {
       const p = ruleProgress(rule, s)
       return p !== null && p.cur >= p.target

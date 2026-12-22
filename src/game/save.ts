@@ -171,7 +171,9 @@ function parseHonors(raw: unknown, history: DayRecord[]): HonorState | undefined
   if (!isInt(raw.streak, 0, 1e6) || !isInt(raw.bestStreak, 0, 1e6) || !isInt(raw.zeroMonths, 0, 1e6) || !isInt(raw.settledMonth, 0, 1e6)) return undefined
   if (!isStrArr(raw.majorKinds) || !isStrArr(raw.creativeDrinks)) return undefined
   const carried = raw.carried
-  if (carried !== undefined && !(isObj(carried) && isNum(carried.cups) && isNum(carried.revenue))) return undefined
+  if (carried !== undefined && !(isObj(carried) && isNum(carried.cups) && isNum(carried.revenue) && (carried.days === undefined || isNum(carried.days)))) return undefined
+  const grand = raw.grand
+  if (grand !== undefined && !(isObj(grand) && isNum(grand.attempts) && isNum(grand.wins) && isNum(grand.bestTotal) && (grand.firstWin === undefined || validStamp(grand.firstWin)))) return undefined
   if (raw.school !== undefined && !isNumRecord(raw.school)) return undefined
   if (raw.factory !== undefined && !isNumRecord(raw.factory)) return undefined
   const unlocked: HonorState['unlocked'] = {}

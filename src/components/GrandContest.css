@@ -1,0 +1,22 @@
+.grand-page { max-width: 900px; margin: 0 auto; padding: 16px; font-family: system-ui, 'Noto Sans TC', sans-serif; color: #2b2622; font-size: 14px; line-height: 1.7; }
+.grand-page h1 { margin: 0 0 8px; font-size: 22px; }
+.grand-page h2 { margin: 0; font-size: 18px; }
+.grand-page h3 { margin: 12px 0 6px; font-size: 16px; }
+.grand-page .dim, .grand-ending .dim { color: #8a7f74; font-size: 13px; }
+.grand-page button { margin: 8px 8px 0 0; padding: 6px 16px; border: 1px solid #cfc5b8; border-radius: 6px; background: #fff; cursor: pointer; }
+.grand-page button.st-primary { background: #d98c3f; border-color: #d98c3f; color: #fff; }
+.grand-page button:disabled { opacity: .5; cursor: default; }
+.gc-rounds { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
+.gc-card { background: #fff; border: 1px solid #eadfce; border-radius: 8px; padding: 10px 12px; }
+.gc-card h3 { margin-top: 0; }
+.gc-judge { display: flex; gap: 10px; margin: 8px 0; }
+.gc-face { font-size: 26px; }
+.gc-drinks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; margin-top: 10px; }
+.gc-drinks label { display: flex; gap: 8px; align-items: center; padding: 6px 10px; border: 1px solid #cfc5b8; border-radius: 6px; background: #fff; cursor: pointer; }
+.gc-drinks label.on { border-color: #d98c3f; background: #fdeed9; }
+.gc-standings { margin: 0; padding-left: 24px; max-width: 360px; }
+.gc-standings li span { display: inline-block; min-width: 220px; }
+.gc-standings li.me { color: #a56a1d; font-weight: bold; }
+.gc-verdict { font-size: 18px; font-weight: bold; }
+.grand-ending { text-align: center; }
+.grand-ending .end-stats { min-width: 280px; }

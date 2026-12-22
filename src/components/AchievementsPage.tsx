@@ -59,7 +59,7 @@ export default function AchievementsPage({ districtId, cleared, honors, history,
       {tab === 'achievements' && (
         <>
           <p className="dim">
-            已達成 {counts.done} / {counts.open} 項；另有 {lockedCount} 項要等飲料大賽開放後才能挑戰（🔒）。成就記錄隨存檔保存。
+            已達成 {counts.done} / {counts.open} 項{lockedCount > 0 ? `；另有 ${lockedCount} 項尚未開放（🔒）` : ''}。成就記錄隨存檔保存。
           </p>
           {ACHIEVEMENT_GROUPS.map((g) => (
             <section key={g}>

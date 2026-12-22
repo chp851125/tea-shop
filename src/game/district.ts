@@ -47,6 +47,7 @@ export function switchDistrict(g: GameData, target: DistrictId, dayDone: boolean
       carried: {
         cups: past.cups + g.history.reduce((a, r) => a + r.cups, 0),
         revenue: past.revenue + g.history.reduce((a, r) => a + r.revenue, 0),
+        days: (past.days ?? 0) + g.history.length,
       },
     },
   }
