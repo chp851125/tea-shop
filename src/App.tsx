@@ -37,6 +37,9 @@ import type { GameDate } from './game/calendar'
 import { eventDayType } from './game/factory'
 import { cupsOf } from './game/day'
 import AchievementsPage from './components/AchievementsPage'
+import GrandContestPage from './components/GrandContestPage'
+import GrandEnding from './components/GrandEnding'
+import { grandOpen, recordGrand, type RoundResult } from './game/grand'
 import HonorDialog from './components/HonorDialog'
 import { achievementCounts, settleDay, type HonorReport, type HonorState } from './game/honors'
 import type { RecipeBook } from './game/tasting'
@@ -50,7 +53,7 @@ import { UiIcon } from './components/Art'
 import './App.css'
 import './components/Title.css'
 
-type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats' | 'shop' | 'backpack' | 'marketing' | 'interview' | 'staff' | 'achievements'
+type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats' | 'shop' | 'backpack' | 'marketing' | 'interview' | 'staff' | 'achievements' | 'grand'
 
 type Screen = { kind: 'title' } | { kind: 'game'; data: GameData; id: number; unsaved: boolean }
 
@@ -170,6 +173,9 @@ function Game({ initial, unsaved, onExit, onMove }: GameProps) {
   // 通關紀錄與換區
   const cleared = clearedDistricts({ cleared: initial.cleared, districtId, level })
   const [moving, setMoving] = useState(false)
+  // 飲料大賽：四區通關後開放；結局畫面不卸載遊戲畫面
+  const hasGrand = grandOpen(cleared)
+  const [ending, setEnding] = useState(false)
   const [showEnd, setShowEnd] = useState(reason !== undefined)
   const left = daysLeft(config, history)
 
@@ -295,6 +301,7 @@ function Game({ initial, unsaved, onExit, onMove }: GameProps) {
     if (up !== undefined) {
       setLevel(up)
       setUpgraded(up)
+      if (!hasGrand && grandOpen(clearedDistricts({ cleared, districtId, level: up }))) pushNotices(['🏅 四區都達到 LV5，飲料大賽開放了！'])
     }
     setStaff(settled.staff)
     pushNotices(settled.events)
@@ -306,6 +313,16 @@ function Game({ initial, unsaved, onExit, onMove }: GameProps) {
     // 打烊後準備隔天的商店上架（用升級後的等級）
     setShop((sh) => ({ ...sh, stock: rollStock(sh.stock.day + 1, up ?? level, sh.unlocked, Math.random, districtId) }))
     setDrinks(newDrinks)
+  }
+
+  // 大賽比完：記錄成績；第一次奪冠發獎勵（升級留到打烊時一併判斷）
+  const finishGrand = (results: RoundResult[]) => {
+    const g = recordGrand(honors, results, { dayIndex: Math.max(1, history.length), month, day: world.date.day })
+    setHonors(g.honors)
+    pushNotices(g.notes)
+    if (g.reward.cash !== 0) setWallet((w) => ({ ...w, cash: w.cash + g.reward.cash }))
+    if (g.reward.fame !== 0) setFame((v) => v + g.reward.fame)
+    if (g.reward.rep !== 0) setReputation((v) => Math.min(100, v + g.reward.rep))
   }
 
   // 換日：抽今天的事件（員工事件當場生效；颱風會改天氣）。回傳最後的天氣
@@ -340,6 +357,11 @@ function Game({ initial, unsaved, onExit, onMove }: GameProps) {
 
   return (
     <>
+      {ending && (
+        <GrandEnding shopName={config.shopName} cleared={cleared} honors={honors} history={history} bookSize={book.size} onContinue={() => setEnding(false)} />
+      )}
+      {/* 看結局時只把遊戲畫面藏起來，不卸載（營業狀態保留） */}
+      <div hidden={ending}>
       <div className="app-bar">
         <span className="shop-name">🍵 {config.shopName}</span>
         <span className="dim">{DISTRICTS[districtId].icon} {DISTRICTS[districtId].name}</span>
@@ -393,6 +415,11 @@ function Game({ initial, unsaved, onExit, onMove }: GameProps) {
           <UiIcon id="trophy" size={16} />
           成就榮譽（{achievementCounts(honors).done}）
         </button>
+        {hasGrand && (
+          <button className={page === 'grand' ? 'on' : ''} onClick={() => setPage('grand')}>
+            🏅 飲料大賽
+          </button>
+        )}
       </nav>
       {(notices.length > 0 || phaseOfTrend.kind !== 'none') && (
         <div className="notices">
@@ -508,6 +535,12 @@ function Game({ initial, unsaved, onExit, onMove }: GameProps) {
       {page === 'achievements' && (
         <AchievementsPage districtId={districtId} cleared={cleared} honors={honors} history={history} level={level} fame={fame} reputation={reputation} bookSize={book.size} staff={staff} />
       )}
+      {/* 大賽頁保持掛載，中途去調配新飲料不會丟失比賽進度 */}
+      {hasGrand && (
+        <div hidden={page !== 'grand'}>
+          <GrandContestPage cleared={cleared} record={honors.grand} drinks={drinks} level={level} month={month} onFinish={finishGrand} onShowEnding={() => setEnding(true)} />
+        </div>
+      )}
       {page === 'stats' && <StatsPage history={history} level={level} progress={progress} />}
       {savePanel && (
         <SavePanel
@@ -557,6 +590,7 @@ function Game({ initial, unsaved, onExit, onMove }: GameProps) {
           onConfirm={onExit}
         />
       )}
+      </div>
     </>
   )
 }

@@ -35,8 +35,6 @@ export interface AchievementDef {
 
 export const ACHIEVEMENT_GROUPS = ['比賽', '月排行', '飲料', '營業', '名聲', '員工', '經營', '文教區', '工業區', '地區與大賽'] as const
 
-const LOCKED_GRAND = '尚未開放：飲料大賽還沒推出'
-
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
   // ---- 比賽 ----
   { id: 'win_service', group: '比賽', name: '服務之星', icon: '🛎️', desc: '拿下服務評選冠軍', rule: { type: 'contestWin', contest: 'service' } },
@@ -96,5 +94,5 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'master_school', group: '地區與大賽', name: '文教區稱霸', icon: '🏫', desc: '文教區達到 LV5，並拿過至少一次月排行第一', rule: { type: 'districtMaster', district: 'school' } },
   { id: 'master_business', group: '地區與大賽', name: '商業區稱霸', icon: '🏢', desc: '商業區達到 LV5，並拿過至少一次月排行第一', rule: { type: 'districtMaster', district: 'business' } },
   { id: 'master_industrial', group: '地區與大賽', name: '工業區稱霸', icon: '🏭', desc: '工業區達到 LV5，並拿過至少一次月排行第一', rule: { type: 'districtMaster', district: 'industrial' } },
-  { id: 'grand_contest', group: '地區與大賽', name: '飲料大賽冠軍', icon: '🏅', desc: '四個地區都達到 LV5 後，在飲料大賽中獲勝', rule: { type: 'grandContest' }, locked: LOCKED_GRAND },
+  { id: 'grand_contest', group: '地區與大賽', name: '飲料大賽冠軍', icon: '🏅', desc: '四個地區都達到 LV5 後，在飲料大賽中獲勝', rule: { type: 'grandContest' } },
 ]
