@@ -1,0 +1,18 @@
+.title-screen { position: fixed; inset: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px; padding: 20px; box-sizing: border-box; background: #cbbd9f center / cover no-repeat; font-family: 'Noto Sans TC', 'Microsoft JhengHei', system-ui, sans-serif; color: #3a2a1c; user-select: none; }
+.title-logo { text-align: center; }
+.title-logo h1 { margin: 0; font-size: clamp(40px, 8vw, 92px); font-weight: 900; letter-spacing: 6px; color: #fff8e1; -webkit-text-stroke: 10px #8a3f1d; paint-order: stroke fill; text-shadow: 0 8px 0 rgba(0,0,0,.25); }
+.title-logo p { display: inline-block; margin: 6px 0 0; padding: 3px 20px; border-radius: 20px; background: #8a3f1d; color: #ffe9bd; font-weight: bold; letter-spacing: 3px; }
+.title-cups { display: flex; justify-content: center; align-items: flex-end; gap: 14px; margin-bottom: -6px; }
+.title-cups img { height: 74px; width: auto; animation: title-bob 1.6s ease-in-out infinite alternate; }
+.title-cups img:nth-child(2) { height: 92px; animation-delay: .4s; }
+.title-cups img:nth-child(3) { animation-delay: .8s; }
+@keyframes title-bob { to { transform: translateY(-8px); } }
+.title-menu { display: flex; flex-direction: column; gap: 14px; width: 260px; }
+.title-menu button { font-size: 22px !important; }
+.title-box { width: min(440px, 100%); }
+.title-box.wide { width: min(640px, 100%); }
+.title-box h2 { margin: 0 0 10px; text-align: center; font-size: 22px; }
+.title-box .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; font-size: 14px; }
+.title-box .field input:not([type]), .title-box .field select { padding: 6px 8px; font-size: 15px; border: 2px solid #c79a63; border-radius: 8px; }
+.title-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.title-back { padding: 6px 18px; border: 2px solid #c79a63; border-radius: 10px; background: #fff; cursor: pointer; }

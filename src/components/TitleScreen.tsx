@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { artUrl } from '../art/paths'
+import { GAME_NAME } from '../data/run'
 import { DEFAULT_SHOP_NAME, DEFAULT_TERM, SHOP_NAME_MAX, TERMS, type TermId } from '../data/run'
 import { newGame, shopNameError, type GameData } from '../game/run'
 import { deleteSlot, fromSave, readSlots } from '../game/save'
@@ -6,6 +8,7 @@ import { appStorage } from '../game/storage'
 import ConfirmDialog from './ConfirmDialog'
 import SlotList from './SlotList'
 import './Title.css'
+import './TitleScreen.css'
 
 interface Props {
   onStart: (game: GameData) => void
@@ -20,6 +23,7 @@ export default function TitleScreen({ onStart, notice }: Props) {
   const [tick, setTick] = useState(0)
   const [deleting, setDeleting] = useState<number | null>(null)
   const [error, setError] = useState('')
+  const [view, setView] = useState<'menu' | 'new' | 'load'>('menu')
 
   // tick 變動時重讀（刪除後）
   const { slots, problem } = (void tick, readSlots(appStorage))
@@ -30,13 +34,32 @@ export default function TitleScreen({ onStart, notice }: Props) {
     onStart(newGame({ shopName: name, startMonth, term }, Math.random))
   }
 
+  const hasSave = slots.some((v) => v.kind !== 'empty')
   return (
-    <div className="title-page">
-      <h1>飲料店經營遊戲</h1>
+    <div className="title-screen" style={{ backgroundImage: `url(${artUrl('backgrounds/residential')})` }}>
+      <div className="title-logo">
+        <div className="title-cups" aria-hidden>
+          {['cups/slush', 'cups/tall', 'cups/blended'].map((p) => (
+            <img key={p} src={artUrl(p)} alt="" />
+          ))}
+        </div>
+        <h1>{GAME_NAME}</h1>
+        <p>手搖飲經營遊戲</p>
+      </div>
       {notice && <div className="title-warn">{notice}</div>}
-      <div className="title-grid">
-        <section className="st-panel">
-          <h2>新遊戲</h2>
+      {view === 'menu' && (
+        <div className="title-menu">
+          <button className="st-primary big" onClick={() => setView('new')}>
+            開始新遊戲
+          </button>
+          <button className="st-primary big" onClick={() => setView('load')}>
+            讀取存檔{hasSave ? '' : '（尚無）'}
+          </button>
+        </div>
+      )}
+      {view === 'new' && (
+        <section className="st-panel title-box">
+          <h2>開一家新店</h2>
           <label className="field">
             店名
             <input value={name} maxLength={SHOP_NAME_MAX + 8} onChange={(e) => setName(e.target.value)} />
@@ -66,12 +89,16 @@ export default function TitleScreen({ onStart, notice }: Props) {
               {term === 'infinite' ? '無限：只有破產才會結束。' : '期限內沒達到 LV5 就算失敗；破產也會結束。'}
             </small>
           </div>
-          <button className="st-primary" disabled={!!nameErr} onClick={start}>
-            開始經營
-          </button>
+          <div className="title-actions">
+            <button className="title-back" onClick={() => setView('menu')}>返回</button>
+            <button className="st-primary big" disabled={!!nameErr} onClick={start}>
+              開始經營
+            </button>
+          </div>
         </section>
-
-        <section className="st-panel">
+      )}
+      {view === 'load' && (
+        <section className="st-panel title-box wide">
           <h2>讀取存檔</h2>
           {problem === 'broken' && <div className="title-warn">存檔資料整份損毀，無法讀取；按「儲存」會重新建立。</div>}
           {problem === 'newer' && <div className="title-warn">存檔來自較新版本的遊戲，這個版本不會讀取或覆蓋它。</div>}
@@ -85,8 +112,11 @@ export default function TitleScreen({ onStart, notice }: Props) {
               </>
             )}
           />
+          <div className="title-actions">
+            <button className="title-back" onClick={() => setView('menu')}>返回</button>
+          </div>
         </section>
-      </div>
+      )}
       {deleting !== null && (
         <ConfirmDialog
           title={`刪除存檔 ${deleting + 1}`}
