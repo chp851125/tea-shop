@@ -110,4 +110,7 @@ export const INGREDIENTS: readonly Ingredient[] = [
   { id: 'brandy', name: '白蘭地', level: 5, category: 'liquor', sweet: 1, sour: 0, bitter: 2, rich: 1, aroma: 4, cost: 22, unlockCost: 10000, alcohol: true },
   { id: 'garlic', name: '大蒜', level: 5, category: 'vegetable', sweet: 0, sour: 0, bitter: 2, rich: 1, aroma: 2, cost: 4, unlockCost: 1500, alcohol: false },
   { id: 'cheese_foam', name: '奶蓋', level: 5, category: 'dairy_egg', sweet: 2, sour: 0, bitter: 0, rich: 5, aroma: 3, cost: 10, unlockCost: 5000, alcohol: false },
+  // 文教區限定
+  { id: 'marble_soda', name: '彈珠汽水', level: 1, category: 'seasoning', sweet: 4, sour: 1, bitter: 0, rich: 0, aroma: 3, cost: 4, unlockCost: 1200, alcohol: false, district: 'school' },
+  { id: 'popping_candy', name: '跳跳糖', level: 2, category: 'topping', sweet: 4, sour: 2, bitter: 0, rich: 1, aroma: 2, cost: 4, unlockCost: 1800, alcohol: false, district: 'school' },
 ]

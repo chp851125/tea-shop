@@ -13,7 +13,7 @@ export interface SegmentSimResult {
 
 /** 所有「1 茶底 + 最多 2 材料 × 5 種糖度」（份量正常、喜好不浮動、一般作法）。 */
 export function* allRecipes(): Generator<Recipe> {
-  const ings = INGREDIENTS
+  const ings = INGREDIENTS.filter((i) => !i.district)
   for (const base of BASE_TEAS) {
     for (const sugar of SUGAR_LEVELS) {
       yield { baseTeaId: base.id, ingredients: [], sugar }
@@ -36,18 +36,19 @@ export function* allRecipes(): Generator<Recipe> {
 
 /** 各客群的 10 分杯數與比例；不點含酒飲料的客群略過含酒配方。 */
 export function simulate(): SegmentSimResult[] {
-  const stats = CUSTOMER_SEGMENTS.map(() => ({ total: 0, tens: 0 }))
+  const segments = CUSTOMER_SEGMENTS.filter((s) => !s.district)
+  const stats = segments.map(() => ({ total: 0, tens: 0 }))
   for (const recipe of allRecipes()) {
     const ds = drinkStats(recipe)
     const pairing = pairingScore(recipe)
     const alcohol = hasAlcohol(recipe)
-    CUSTOMER_SEGMENTS.forEach((seg, idx) => {
+    segments.forEach((seg, idx) => {
       if (alcohol && seg.noAlcohol) return
       stats[idx].total++
       if (tasteResult(ds, pairing, seg.prefs).score === 10) stats[idx].tens++
     })
   }
-  return CUSTOMER_SEGMENTS.map((seg, idx) => ({
+  return segments.map((seg, idx) => ({
     id: seg.id,
     name: seg.name,
     total: stats[idx].total,

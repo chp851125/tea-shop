@@ -34,6 +34,8 @@ export interface RivalDef {
   baseRep: number
   repGrowth: number
   maxRep: number
+  /** 各月份的營收倍率（沒列出為 1） */
+  monthMult?: Readonly<Record<number, number>>
 }
 
 /** 各地區的對手店。 */
@@ -59,7 +61,8 @@ export const RIVALS: Readonly<Record<DistrictId, RivalDef>> = {
     name: '放課鈴冰飲站',
     owner: '阿哲',
     icon: '🛎️',
-    blurb: '校門口的年輕老闆，靠大杯便宜和跟流行吸引學生。',
+    blurb: '校門口的年輕老闆阿哲，前熱舞社社長。大杯便宜、店裡放很大聲的音樂，開學季辦集點大戰，寒暑假就跑去追演唱會，生意跟著掉。',
+    monthMult: { 1: 0.85, 2: 1.1, 7: 0.7, 8: 0.7, 9: 1.2 },
     baseRevenue: 38000, growth: 0.05, maxRevenue: 260000, noise: 0.16,
     baseScore: 6.4, scoreGrowth: 0.045, maxScore: 8.0,
     avgPrice: 40, baseRep: 48, repGrowth: 0.9, maxRep: 84,

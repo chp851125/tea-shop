@@ -1,5 +1,6 @@
 import { LEVEL_REQUIREMENTS, MAX_LEVEL, TREND_DAYS } from '../data/levels'
 import type { Weather } from '../data/weather'
+import type { DayType } from '../data/school'
 import type { DayState } from './day'
 import { netProfit, type DailyFees } from './finance'
 import { COMPLAINT_SCORE } from '../data/honors'
@@ -41,6 +42,9 @@ export interface DayRecord {
   net: number
   /** 客訴數：總評低於 COMPLAINT_SCORE 的杯子，加上當天的客訴類事件（舊存檔沒有這欄） */
   complaints?: number
+  /** 文教區：當天日型、放學時段賣出的杯數（其他地區沒有） */
+  dayType?: DayType
+  rushCups?: number
   /** 當天的清潔度（衛生評鑑用；舊存檔沒有這欄） */
   clean?: number
   /** 冰飲、熱飲各賣幾杯、總評加總（夏季冰飲賽、冬季熱飲賽用；舊存檔沒有這幾欄） */
@@ -103,6 +107,7 @@ export function buildDayRecord(s: DayState, meta: DayMeta, fees: DailyFees = { s
     promo: fees.promo ?? 0,
     net: netProfit(revenue, cost, fees),
     complaints,
+    ...(s.dayType ? { dayType: s.dayType, rushCups: s.orders.filter((o) => o.rush).length } : {}),
     iceCups,
     iceScore,
     hotCups,

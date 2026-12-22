@@ -98,7 +98,7 @@ export default function ShopPage({ districtId, wallet, shop, level, month, onCha
                       {g.name}
                     </div>
                     <div className="shop-sub">
-                      {KIND_LABEL[g.kind]}・LV{g.level}
+                      {KIND_LABEL[g.kind]}・LV{g.level}{g.district && '・本區限定'}
                       {g.seasonMonths && `・限 ${g.seasonMonths.join('、')} 月`}
                       {off && '（現在非產季）'}
                     </div>

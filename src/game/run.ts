@@ -82,11 +82,11 @@ export function defaultConfig(): RunConfig {
 }
 
 /** 開局：LV1、起始資金、從起始月份 1 日（星期一）開始。 */
-export function newGame(config: RunConfig, rng: Rng): GameData {
+export function newGame(config: RunConfig, rng: Rng, districtId: DistrictId = START_DISTRICT): GameData {
   const cfg = { ...config, shopName: cleanShopName(config.shopName) }
   return {
     config: cfg,
-    districtId: START_DISTRICT,
+    districtId,
     cleared: [],
     level: 1,
     fame: START_FAME,
@@ -101,7 +101,7 @@ export function newGame(config: RunConfig, rng: Rng): GameData {
     nextDrinkId: 1,
     history: [],
     wallet: newWallet(START_CASH),
-    shop: newShop(1, rng),
+    shop: newShop(1, rng, districtId),
     cleanliness: START_CLEANLINESS,
     plan: newPlan(),
     trend: newTrend(),

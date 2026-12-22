@@ -37,7 +37,9 @@ import { TREND_CHOICE_MULT, TREND_TRAFFIC_MULT } from '../data/trends'
 import { DISTRICTS, type District, type DistrictId } from '../data/districts'
 import { WEATHER_DEST, WEATHER_TRAFFIC, type Weather } from '../data/weather'
 import { recordRating, type Drink, type DrinkCategory } from './drinks'
-import { appraise, buildMenu, buyProbability, chooseIndex, orderComment, type MenuEntry } from './order'
+import { appraise, budgetOf, buildMenu, buyProbability, chooseIndex, orderComment, type MenuEntry } from './order'
+import { DAY_TYPES, STUDENT_BUDGET, type DayType } from '../data/school'
+import { dayTypeOf } from './school'
 import { makeTaster, type Rng } from './scoring'
 import { feelTemp } from './weather'
 
@@ -65,6 +67,9 @@ export interface Regular {
 export interface DayConfig {
   districtId: DistrictId
   month: number
+  /** 幾號、星期幾：有校曆的地區用來決定日型；沒給就照平常日 */
+  day?: number
+  weekday?: number
   weather: Weather
   /** 店鋪等級（決定哪些飲料能賣） */
   level: number
@@ -144,6 +149,8 @@ export interface Order {
   overall: number
   /** 封膜沒封好，漏杯（總評已扣分） */
   leaked?: boolean
+  /** 放學時段賣出的 */
+  rush?: boolean
   comment: string
 }
 
@@ -188,6 +195,8 @@ export interface DayStats {
 export interface DayState {
   config: DayConfig
   district: District
+  /** 今天的日型（只有有校曆的地區） */
+  dayType?: DayType
   menu: MenuEntry[]
   /** 目前時間（從 0 起算的營業秒數） */
   now: number
@@ -290,6 +299,25 @@ function patienceOf(reputation: number, regular: boolean, rng: Rng, mult = 1): n
   return base * jitter * (regular ? REGULAR_PATIENCE_MULT : 1) * mult
 }
 
+/** 現在是否在放學時段。 */
+export function rushNow(s: DayState, hour: number) {
+  const rush = s.dayType && DAY_TYPES[s.dayType].rush
+  return rush && hour >= rush.from && hour < rush.to ? rush : undefined
+}
+
+/** 放學時段：學生常拉同學一起排。 */
+function bringFriends(s: DayState, c: Customer, source: 'walk' | 'recruit', rng: Rng): void {
+  const rush = rushNow(s, hourOf(Math.min(s.now, s.endSec - 1)))
+  if (!rush || STUDENT_BUDGET[c.segmentId] === undefined || rng() >= rush.groupChance) return
+  const seg = SEGMENT_BY_ID.get(c.segmentId)!
+  const n = rng() < 0.35 ? 2 : 1
+  for (let i = 0; i < n; i++) {
+    s.queue.push(makeCustomer(s, seg, source, rng))
+    if (source === 'walk') s.stats.joinedWalk++
+    else s.stats.joinedRecruit++
+  }
+}
+
 function makeCustomer(s: DayState, segment: CustomerSegment, source: Customer['source'], rng: Rng, regular?: Regular): Customer {
   const taster = makeTaster(segment, rng)
   return {
@@ -298,7 +326,7 @@ function makeCustomer(s: DayState, segment: CustomerSegment, source: Customer['s
     name: segment.name,
     gender: regular ? regular.gender : taster.gender,
     prefs: regular ? regular.prefs : taster.prefs,
-    patience: patienceOf(s.config.reputation, regular !== undefined, rng, s.config.patienceMult),
+    patience: patienceOf(s.config.reputation, regular !== undefined, rng, (s.config.patienceMult ?? 1) * (rushNow(s, hourOf(Math.min(s.now, s.endSec - 1)))?.patience ?? 1)),
     arrivedAt: s.now,
     source,
     regularId: regular?.id,
@@ -311,8 +339,23 @@ function scalePrices(drinks: readonly Drink[], mult: number): readonly Drink[] {
   return mult === 1 ? drinks : drinks.map((d) => ({ ...d, price: Math.max(1, Math.round(d.price * mult)) }))
 }
 
-export function startDay(config: DayConfig, rng: Rng): DayState {
+/** 有校曆的地區：依日型換掉人流曲線，並調整人流、耐心、客群。 */
+function applyCalendar(config: DayConfig): { config: DayConfig; district: District; dayType?: DayType } {
   const district = DISTRICTS[config.districtId]
+  if (!district.schoolCalendar || config.day === undefined || config.weekday === undefined) return { config, district }
+  const dayType = dayTypeOf({ month: config.month, day: config.day, weekday: config.weekday })
+  const def = DAY_TYPES[dayType]
+  const segmentBoost: Record<string, number> = { ...(config.segmentBoost ?? {}) }
+  for (const [k, v] of Object.entries(def.segments)) segmentBoost[k] = (segmentBoost[k] ?? 1) * v
+  return {
+    dayType,
+    district: { ...district, hourMult: def.hourMult },
+    config: { ...config, trafficMult: (config.trafficMult ?? 1) * def.traffic, patienceMult: (config.patienceMult ?? 1) * def.patience, segmentBoost },
+  }
+}
+
+export function startDay(base: DayConfig, rng: Rng): DayState {
+  const { config, district, dayType } = applyCalendar(base)
   const weightSum = hourWeightSum(district)
   // 打折類行銷只改當天的售價（價目表與結算寫回的飲料不變）
   const costMult = config.costMult ?? 1
@@ -322,6 +365,7 @@ export function startDay(config: DayConfig, rng: Rng): DayState {
   const state: DayState = {
     config: trendOn ? { ...config, trafficMult: (config.trafficMult ?? 1) * TREND_TRAFFIC_MULT } : config,
     district,
+    ...(dayType ? { dayType } : {}),
     menu,
     now: 0,
     endSec: (CLOSE_HOUR - OPEN_HOUR) * 3600,
@@ -373,6 +417,7 @@ export function recruit(s: DayState, customerId: number, rng: Rng): boolean | un
     s.stats.recruitSucceeded++
     s.stats.joinedRecruit++
     s.queue.push({ ...customer, source: 'recruit', arrivedAt: s.now })
+    bringFriends(s, customer, 'recruit', rng)
   }
   return ok
 }
@@ -398,6 +443,7 @@ export function tick(s: DayState, rng: Rng): DayState {
       if (rng() < joinChance(cfg.fame, cfg.joinBonus)) {
         s.stats.joinedWalk++
         s.queue.push(c)
+        bringFriends(s, c, 'walk', rng)
       } else {
         s.passersby.push({ customer: c, expiresAt: s.now + PASSERBY_LINGER_SEC })
       }
@@ -474,6 +520,7 @@ function serve(s: DayState, c: Customer, hour: number, rng: Rng): number {
       regular?.bored[m.drink.id] ?? 0,
       m.drink.price * (1 + (cfg.priceBias ?? 0)),
       (cfg.tasteBonus ?? 0) + (noise > 0 ? (rng() * 2 - 1) * noise : 0),
+      { sensitivity: s.district.priceSensitivity, budget: budgetOf(cfg.districtId, c.segmentId, cfg.month, cfg.day) },
     ),
   )
   const idx = chooseIndex(
@@ -510,6 +557,7 @@ function serve(s: DayState, c: Customer, hour: number, rng: Rng): number {
     priceScore: Math.round(a.price),
     overall: Math.round(a.overall * 10) / 10,
     ...(leaked ? { leaked: true } : {}),
+    ...(rushNow(s, hour) ? { rush: true } : {}),
     comment: orderComment(entry, a, taster, rng, leaked),
   }
   s.orders.push(order)

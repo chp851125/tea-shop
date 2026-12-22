@@ -28,7 +28,11 @@ export function temperatureScore(temperature: Temperature, feel: number): number
 export function priceScore(price: number, reference: number, sensitivity = 1): number {
   const raw = price / Math.max(1, reference)
   const ratio = raw <= 1 ? raw : 1 + (raw - 1) * sensitivity
-  const pts = PRICE_SCORE_POINTS
+  return interpolate(PRICE_SCORE_POINTS, ratio)
+}
+
+/** 折線內插：小於第一點取第一點的分數，大於最後一點取最後一點。 */
+export function interpolate(pts: readonly (readonly [number, number])[], ratio: number): number {
   if (ratio <= pts[0][0]) return pts[0][1]
   for (let i = 1; i < pts.length; i++) {
     const [x1, y1] = pts[i]

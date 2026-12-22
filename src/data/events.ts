@@ -1,6 +1,7 @@
 // 隨機事件的資料（數值皆為草案，可調整）。純資料，不含邏輯；日後新增事件只要在 EVENTS 加一筆。
 import type { DistrictId } from './districts'
 import type { Weather } from './weather'
+import type { DayType } from './school'
 
 /** 前幾天（開局算起、history.length < 此值）不會出現重大事件 */
 export const EVENT_QUIET_DAYS = 7
@@ -58,6 +59,8 @@ export interface EventCondition {
   minReputation?: number
   /** 需要至少 1 位應徵來的員工 */
   needsHired?: boolean
+  /** 只在這些日型發生（文教區校曆） */
+  dayTypes?: readonly DayType[]
 }
 
 export type EventKind = 'bad' | 'good' | 'neutral'
@@ -228,5 +231,42 @@ export const EVENTS: readonly EventDef[] = [
     id: 'staff_leave', name: '員工臨時請假', icon: '🤒', kind: 'bad', chance: 0.03, cooldown: 10, days: [1, 1],
     text: '一位員工臨時請假，今天無法上班。',
     effect: { staff: 'leave' },
+  },
+  // ---- 文教區專屬 ----
+  {
+    id: 'school_opening', name: '開學日', icon: '🎒', kind: 'good', chance: 0.12, cooldown: 60, days: [2, 3],
+    condition: { districts: ['school'], months: [2, 9], dayTypes: ['classday'] },
+    omen: '校門口掛起開學布條：明天起學生全回來了，暑假(寒假)存的零用錢正熱。',
+    text: '開學了！同學們一放學就相約喝一杯敘舊。',
+    effect: { traffic: 1.35, patience: 0.95 },
+  },
+  {
+    id: 'sports_day', name: '校慶運動會', icon: '🏃', kind: 'good', chance: 0.04, cooldown: 90, days: [1, 1],
+    condition: { districts: ['school'], months: [4, 11, 12], dayTypes: ['classday', 'weekend'] },
+    omen: '學校公告：明天校慶運動會，家長和校友都會來，清爽解渴的最搶手。',
+    text: '校慶運動會，操場邊滿滿的人，跑完步的都來排隊。',
+    effect: { traffic: 1.7, patience: 0.85, segment: { varsity_player: 2.5, kid: 1.5, pickup_dad: 1.8 } },
+  },
+  {
+    id: 'field_trip', name: '校外教學', icon: '🚌', kind: 'bad', chance: 0.02, cooldown: 30, days: [1, 1],
+    condition: { districts: ['school'], months: [3, 4, 5, 10, 11], dayTypes: ['classday'] },
+    omen: '聽說明天好幾個年級要校外教學，放學人潮會少一大半，行銷費可以省著點。',
+    text: '學生都去校外教學了，整條街空蕩蕩。',
+    effect: { traffic: 0.5, segment: { high_schooler: 0.3, exam_student: 0.3, teacher: 0.3 } },
+  },
+  {
+    id: 'health_week', name: '校園健康週', icon: '🥗', kind: 'neutral', chance: 0.015, cooldown: 90, days: [3, 3],
+    condition: { districts: ['school'], dayTypes: ['classday'] },
+    omen: '學校公告健康週：老師會勸導少喝含糖飲料。店裡夠乾淨的話，有機會被推薦為友善店家。',
+    text: '健康週宣導少喝飲料，排隊的學生變少了。',
+    effect: { traffic: 0.8, join: -0.04 },
+    check: { clean: 65, pass: { traffic: 1.05, rep: 1, fame: 5, segment: { teacher: 2 } }, passText: '健康週到了，但你的店很乾淨，被老師列為友善店家。' },
+  },
+  {
+    id: 'club_show', name: '社團成果發表', icon: '🎤', kind: 'good', chance: 0.02, cooldown: 30, days: [1, 1],
+    condition: { districts: ['school'], months: [3, 5, 6, 10, 12], dayTypes: ['classday', 'weekend'] },
+    omen: '社團海報貼到店門口了：明天成果發表，熱舞社和電競社會整群出動。',
+    text: '社團成果發表結束，社員們成群結隊來慶功。',
+    effect: { traffic: 1.3, segment: { dance_club: 2.5, esports_kid: 2.5 } },
   },
 ]

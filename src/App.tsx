@@ -33,6 +33,8 @@ import DistrictDialog from './components/DistrictDialog'
 import { clearedDistricts, openingDate, switchDistrict } from './game/district'
 import { DISTRICTS } from './data/districts'
 import { MAX_LEVEL } from './data/levels'
+import type { GameDate } from './game/calendar'
+import { dayTypeOf } from './game/school'
 import AchievementsPage from './components/AchievementsPage'
 import HonorDialog from './components/HonorDialog'
 import { achievementCounts, settleDay, type HonorReport, type HonorState } from './game/honors'
@@ -301,13 +303,14 @@ function Game({ initial, unsaved, onExit, onMove }: GameProps) {
     setTrend(tr.state)
     pushNotices(tr.events.map((e) => trendMessage(e.event, e.category, tr.state.active ?? undefined)))
     // 打烊後準備隔天的商店上架（用升級後的等級）
-    setShop((sh) => ({ ...sh, stock: rollStock(sh.stock.day + 1, up ?? level, sh.unlocked, Math.random) }))
+    setShop((sh) => ({ ...sh, stock: rollStock(sh.stock.day + 1, up ?? level, sh.unlocked, Math.random, districtId) }))
     setDrinks(newDrinks)
   }
 
   // 換日：抽今天的事件（員工事件當場生效；颱風會改天氣）。回傳最後的天氣
-  const onNewDay = (nextMonth: number, rolled: Weather): Weather => {
-    const r = rollEvent(events, { day: history.length, month: nextMonth, weather: rolled, level, reputation, hired: hiredCount(staff), districtId }, Math.random)
+  const onNewDay = (date: GameDate, rolled: Weather): Weather => {
+    const dayType = DISTRICTS[districtId].schoolCalendar ? dayTypeOf(date) : undefined
+    const r = rollEvent(events, { day: history.length, month: date.month, weather: rolled, level, reputation, hired: hiredCount(staff), districtId, dayType }, Math.random)
     let next = r.state
     const kind = r.fresh?.effect.staff
     if (kind) {
@@ -459,6 +462,7 @@ function Game({ initial, unsaved, onExit, onMove }: GameProps) {
           onMonthChange={changeMonth}
           drinks={drinks}
           unlocked={unlocked}
+          districtId={districtId}
           onSaveDrink={saveDrink}
         />
       </div>
@@ -520,6 +524,7 @@ function Game({ initial, unsaved, onExit, onMove }: GameProps) {
       {upgraded !== null && (
         <UpgradeDialog
           level={upgraded}
+          districtId={districtId}
           onClose={() => setUpgraded(null)}
           onSwitch={
             upgraded >= MAX_LEVEL

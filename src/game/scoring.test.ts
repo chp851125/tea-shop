@@ -111,17 +111,19 @@ describe('口味', () => {
   })
 })
 
+const GENERAL = CUSTOMER_SEGMENTS.filter((s) => !s.district)
+
 describe('客群與抽取', () => {
   it('19 個客群、性別固定者符合規格', () => {
-    expect(CUSTOMER_SEGMENTS).toHaveLength(19)
+    expect(GENERAL).toHaveLength(19)
     const g = (id: string) => CUSTOMER_SEGMENTS.find((s) => s.id === id)?.gender
     for (const id of ['grandpa', 'ball_uncle', 'house_husband', 'new_dad']) expect(g(id)).toBe('male')
     for (const id of ['grandma', 'housewife', 'expectant_mom', 'yoga_auntie']) expect(g(id)).toBe('female')
-    expect(CUSTOMER_SEGMENTS.filter((s) => s.gender === undefined)).toHaveLength(11)
+    expect(GENERAL.filter((s) => s.gender === undefined)).toHaveLength(11)
   })
 
   it('只有小朋友、高中生、孕媽咪不點含酒飲料', () => {
-    expect(CUSTOMER_SEGMENTS.filter((s) => s.noAlcohol).map((s) => s.id).sort()).toEqual([
+    expect(GENERAL.filter((s) => s.noAlcohol).map((s) => s.id).sort()).toEqual([
       'expectant_mom',
       'high_schooler',
       'kid',

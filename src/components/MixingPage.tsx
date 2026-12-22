@@ -22,6 +22,8 @@ import {
   type Temperature,
 } from '../game/mixing'
 import { drinkStats, hasAlcohol } from '../game/scoring'
+import type { DistrictId } from '../data/districts'
+import { inDistrict } from '../game/mixing'
 import { discoverClassic, tasteDrink, type RecipeBook, type TastingOutcome } from '../game/tasting'
 import { nameError, suggestedPrice, type Drink } from '../game/drinks'
 import { NAME_MAX, PRICE_MAX, PRICE_MIN } from '../data/pricing'
@@ -103,11 +105,12 @@ interface MixingPageProps {
   drinks: readonly Drink[]
   /** 商店買過的素材（goodsKey）；沒買過的不能用 */
   unlocked: ReadonlySet<string>
+  districtId: DistrictId
   /** 儲存到飲料清單；名稱已通過檢查 */
   onSaveDrink: (name: string, price: number, mix: MixState) => void
 }
 
-export default function MixingPage({ book, onBookChange, level, month, onLevelChange, onMonthChange, drinks, unlocked, onSaveDrink }: MixingPageProps) {
+export default function MixingPage({ book, onBookChange, level, month, onLevelChange, onMonthChange, drinks, unlocked, districtId, onSaveDrink }: MixingPageProps) {
   const [drinkName, setDrinkName] = useState('')
   const [priceText, setPriceText] = useState('')
   const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | undefined>()
@@ -118,7 +121,7 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
   const [newlyFound, setNewlyFound] = useState(false)
 
   const taste = () => {
-    const out = tasteDrink(toRecipe(mix), Math.random)
+    const out = tasteDrink(toRecipe(mix), Math.random, districtId)
     const found = discoverClassic(book, out.classic)
     if (found.isNew) onBookChange(found.book)
     setOutcome(out)
@@ -140,7 +143,7 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
   const limit = maxIngredients(level)
   const full = mix.ingredients.length >= limit
   const temps = allowedTemperatures(mix.methodId)
-  const shown: Ingredient[] = INGREDIENTS.filter((i) => category === 'all' || i.category === category)
+  const shown: Ingredient[] = INGREDIENTS.filter((i) => inDistrict(i, districtId) && (category === 'all' || i.category === category))
   const baseTeas = availableBaseTeas(level, unlocked)
   const lockedBaseTeas = BASE_TEAS.filter((t) => !baseTeas.some((b) => b.id === t.id))
 

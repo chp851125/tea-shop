@@ -11,6 +11,9 @@ import {
   SCORE_WEIGHTS,
 } from '../data/business'
 import { PRICE_SENSITIVITY } from '../data/customerTraits'
+import { DISTRICTS, type DistrictId } from '../data/districts'
+import { BUDGET_SCORE_POINTS, STUDENT_BUDGET, WINTER_BUDGET_MULT } from '../data/school'
+import { periodOf } from './school'
 import type { TastePrefs } from '../data/customers'
 import { ORDER_COMMENTS, type OrderCommentKind } from '../data/orderComments'
 import type { FlavorStats } from '../data/types'
@@ -19,7 +22,7 @@ import { drinkCategory, drinkCost, isOnSale, suggestedPrice, type Drink, type Dr
 import { toRecipe, type Temperature } from './mixing'
 import { matchClassic } from './recipes'
 import { drinkStats, hasAlcohol, pairingScore, tasteResult, type Rng, type Taster } from './scoring'
-import { priceScore, temperatureScore } from './weather'
+import { interpolate, priceScore, temperatureScore } from './weather'
 
 /** 上架飲料的預先計算結果（一天內不變），避免每位客人重算。 */
 export interface MenuEntry {
@@ -77,15 +80,32 @@ export function appraise(
   price = entry.drink.price,
   /** 設備造成的口味分調整（口感加成、穩定度浮動）；經典配方不套用 */
   tasteAdjust = 0,
+  /** 地區的價格敏感度倍率與這位客人的零用錢上限 */
+  money: { sensitivity?: number; budget?: number } = {},
 ): Appraisal {
   const base = entry.classic ? { taste: 10, pairing: 10 } : tasteResult(entry.stats, entry.pairing, prefs)
   const boredPenalty = Math.min(SATIETY_MAX, Math.max(0, boredLevel - SATIETY_FREE) * SATIETY_STEP)
   const taste = Math.max(0, Math.min(10, base.taste + (entry.classic ? 0 : tasteAdjust)) - boredPenalty)
   const temp = temperatureScore(entry.temperature, feel)
-  const priceS = priceScore(price, entry.reference, PRICE_SENSITIVITY[segmentId] ?? 1)
+  const fair = priceScore(price, entry.reference, (PRICE_SENSITIVITY[segmentId] ?? 1) * (money.sensitivity ?? 1))
+  const priceS = money.budget === undefined ? fair : Math.min(fair, budgetScore(price, money.budget))
   const w = SCORE_WEIGHTS
   const overall = taste * w.taste + base.pairing * w.pairing + temp * w.temp + priceS * w.price
   return { taste, pairing: base.pairing, temp, price: priceS, boredPenalty, overall }
+}
+
+/** 零用錢分：價格在上限內不扣，超過後快速下降。 */
+export function budgetScore(price: number, budget: number): number {
+  return interpolate(BUDGET_SCORE_POINTS, price / budget)
+}
+
+/** 這個客群在這一區的零用錢上限（沒有上限為 undefined）。day 有給時，寒假有壓歲錢。 */
+export function budgetOf(districtId: DistrictId, segmentId: string, month?: number, day?: number): number | undefined {
+  if (!DISTRICTS[districtId].schoolCalendar) return undefined
+  const base = STUDENT_BUDGET[segmentId]
+  if (base === undefined) return undefined
+  const winter = month !== undefined && day !== undefined && periodOf(month, day)?.id === 'winter'
+  return winter ? base * WINTER_BUDGET_MULT : base
 }
 
 /** 購買機率：總評越高越想買；價格分太低再打折。 */

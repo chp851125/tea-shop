@@ -2,6 +2,7 @@ import { EVENTS, EVENT_CASH_SCALE, EVENT_QUIET_DAYS, INSURANCE_LOSS_MULT, type E
 import type { DistrictId } from '../data/districts'
 import { MAINTENANCE } from '../data/marketing'
 import type { Weather } from '../data/weather'
+import type { DayType } from '../data/school'
 import type { DayConfig } from './day'
 import { isStarter, type HiredStaff } from './interview'
 import type { DayMods } from './marketing'
@@ -45,6 +46,8 @@ export interface RollContext {
   /** 應徵來的員工人數 */
   hired: number
   districtId: DistrictId
+  /** 那天的日型（有校曆的地區才有） */
+  dayType?: DayType
 }
 
 function eligible(def: EventDef, c: RollContext, last: Record<string, number>): boolean {
@@ -59,6 +62,7 @@ function eligible(def: EventDef, c: RollContext, last: Record<string, number>): 
   if (k.minLevel !== undefined && c.level < k.minLevel) return false
   if (k.minReputation !== undefined && c.reputation < k.minReputation) return false
   if (k.needsHired && c.hired <= 0) return false
+  if (k.dayTypes && !(c.dayType && k.dayTypes.includes(c.dayType))) return false
   return true
 }
 

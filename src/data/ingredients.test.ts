@@ -5,7 +5,7 @@ const STAT_KEYS = ['sweet', 'sour', 'bitter', 'rich', 'aroma'] as const
 
 describe('材料資料', () => {
   it('材料共 83 項、茶底 10 項、作法 3 項', () => {
-    expect(INGREDIENTS).toHaveLength(83)
+    expect(INGREDIENTS.filter((i) => !i.district)).toHaveLength(83)
     expect(BASE_TEAS).toHaveLength(10)
     expect(METHODS).toHaveLength(3)
   })
@@ -16,7 +16,7 @@ describe('材料資料', () => {
   })
 
   it('材料各等級數量為 25/21/22/10/5', () => {
-    const counts = [1, 2, 3, 4, 5].map((lv) => INGREDIENTS.filter((i) => i.level === lv).length)
+    const counts = [1, 2, 3, 4, 5].map((lv) => INGREDIENTS.filter((i) => !i.district && i.level === lv).length)
     expect(counts).toEqual([25, 21, 22, 10, 5])
   })
 

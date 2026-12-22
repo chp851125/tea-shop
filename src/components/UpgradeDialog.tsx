@@ -1,16 +1,18 @@
+import type { DistrictId } from '../data/districts'
 import { levelUnlocks } from '../game/upgrade'
 
 interface Props {
   /** 剛升到的等級 */
   level: number
+  districtId: DistrictId
   onClose: () => void
   /** 有值時（剛通關這一區）提供換區選項 */
   onSwitch?: () => void
 }
 
 /** 升級時顯示解鎖內容。 */
-export default function UpgradeDialog({ level, onClose, onSwitch }: Props) {
-  const groups = levelUnlocks(level)
+export default function UpgradeDialog({ level, districtId, onClose, onSwitch }: Props) {
+  const groups = levelUnlocks(level, districtId)
   return (
     <div className="dialog-back" onClick={onClose}>
       <div className="dialog upgrade-dialog" role="dialog" aria-modal="true" aria-label="店鋪升級" onClick={(e) => e.stopPropagation()}>

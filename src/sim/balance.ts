@@ -18,7 +18,8 @@ import { achievementCounts, settleDay } from '../game/honors'
 import { hire, hiredCount } from '../game/interview'
 import { applyRepDelta, mergeMods, nextCleanliness, nextHeat, planCost, planEffects, toggleMarketing, toggleMaintenance, type Plan } from '../game/marketing'
 import { availableBaseTeas, availableMethods, cupCost, ingredientLock, maxIngredients, type MixState } from '../game/mixing'
-import { appraise, buildMenu, buyProbability } from '../game/order'
+import { appraise, budgetOf, buildMenu, buyProbability } from '../game/order'
+import { dayTypeOf } from '../game/school'
 import { recipeKey } from '../game/recipes'
 import { appendRecord, buildDayRecord, currentMonthRevenue } from '../game/report'
 import { newGame, type GameData } from '../game/run'
@@ -184,7 +185,7 @@ function tempFeel(month: number) {
 }
 
 /** 這杯對「隨機一位上門客人」的期望毛利，以及對各客群的單杯價值（最佳化用）。 */
-function mixValue(mix: MixState, price: number, month: number, level: number): { perSeg: number[]; mean: number; avgScore: number } {
+function mixValue(mix: MixState, price: number, month: number, level: number, districtId: DistrictId): { perSeg: number[]; mean: number; avgScore: number } {
   const drink: Drink = { id: 'tmp', name: 'tmp', mix, price, listed: true, ratingSum: 0, ratingCount: 0 }
   const entry = buildMenu([drink], level, month)[0]
   if (!entry) return { perSeg: SEG_LIST.map(() => 0), mean: 0, avgScore: 0 }
@@ -198,7 +199,7 @@ function mixValue(mix: MixState, price: number, month: number, level: number): {
       perSeg.push(0)
       continue
     }
-    const a = appraise(entry, seg.id, seg.prefs, feel, 0, price, 0)
+    const a = appraise(entry, seg.id, seg.prefs, feel, 0, price, 0, { sensitivity: DISTRICTS[districtId].priceSensitivity, budget: budgetOf(districtId, seg.id) })
     const v = buyProbability(a) * (price - entry.cost)
     perSeg.push(v)
     mean += (v * w) / SEG_WEIGHT_SUM
@@ -288,7 +289,7 @@ function normalMenu(sim: Sim) {
       const mix = randomMix(pool, rng, { teaOnly: true, portions: false, month: g.month })
       const recipe = { baseTeaId: mix.baseTeaId, ingredients: mix.ingredients, sugar: mix.sugar, methodId: mix.methodId }
       const alc = mix.ingredients.some((x) => INGREDIENTS.find((y) => y.id === x.id)?.alcohol)
-      const tasters = drawTasters(rng, alc)
+      const tasters = drawTasters(rng, alc, undefined, g.districtId)
       const avg = tasters.reduce((a, t) => a + scoreRecipe(recipe, t.prefs).score, 0) / tasters.length
       if (!best || avg > best.avg) best = { mix, avg }
     }
@@ -315,7 +316,7 @@ function optimalMenu(sim: Sim) {
     let best: Cand | undefined
     for (const pm of PRICE_MULTS) {
       const price = Math.round(ref * pm)
-      const v = mixValue(mix, price, g.month, g.level)
+      const v = mixValue(mix, price, g.month, g.level, g.districtId)
       if (!best || v.mean > best.mean) best = { mix, price, perSeg: v.perSeg, mean: v.mean }
     }
     if (best) cands.push(best)
@@ -333,7 +334,7 @@ function optimalMenu(sim: Sim) {
   // 已有的飲料也列入候選（讓換季、換等級時能保留好的）
   for (const d of g.drinks) if (isOnSale(d, g.level, g.month) || d.mix.temperature === temp) {
     const mix = { ...d.mix, temperature: d.mix.methodId === 'normal' ? temp : 'ice' }
-    const v = mixValue(mix, d.price, g.month, g.level)
+    const v = mixValue(mix, d.price, g.month, g.level, g.districtId)
     cands.push({ mix, price: d.price, perSeg: v.perSeg, mean: v.mean })
   }
   // 貪心：每次挑「讓各客群最佳單杯價值加總增加最多」的候選
@@ -582,7 +583,7 @@ function playDay(sim: Sim): { record: ReturnType<typeof buildDayRecord>; orders:
   }
   const hit = resolved?.hit ? resolved.def : undefined
   const s: DayState = startDay(
-    { districtId: g.districtId, month: g.month, weather: g.weather, level: g.level, fame: g.fame, reputation: g.reputation, drinks: g.drinks, regulars: g.regulars, nextRegularId: g.nextRegularId, trend: trendCat, ...mods },
+    { districtId: g.districtId, month: g.month, day: g.date.day, weekday: g.date.weekday, weather: g.weather, level: g.level, fame: g.fame, reputation: g.reputation, drinks: g.drinks, regulars: g.regulars, nextRegularId: g.nextRegularId, trend: trendCat, ...mods },
     rng,
   )
   // 營業：玩家會點擊招攬路人
@@ -639,7 +640,7 @@ function playDay(sim: Sim): { record: ReturnType<typeof buildDayRecord>; orders:
   g.staff = settled.staff
   const tr = advanceTrend(g.trend, newHistory.length, g.level, rng)
   g.trend = tr.state
-  g.shop = { ...g.shop, stock: rollStock(g.shop.stock.day + 1, g.level, g.shop.unlocked, rng) }
+  g.shop = { ...g.shop, stock: rollStock(g.shop.stock.day + 1, g.level, g.shop.unlocked, rng, g.districtId) }
   g.drinks = newDrinks
   return { record: base, orders }
 }
@@ -655,7 +656,7 @@ function nextDay(sim: Sim) {
   }
   g.date = { day: d.day, weekday: d.weekday }
   const rolled = rollWeather(d.month, rng)
-  const r = rollEvent(g.events, { day: g.history.length, month: d.month, weather: rolled, level: g.level, reputation: g.reputation, hired: hiredCount(g.staff), districtId: g.districtId }, rng)
+  const r = rollEvent(g.events, { day: g.history.length, month: d.month, weather: rolled, level: g.level, reputation: g.reputation, hired: hiredCount(g.staff), districtId: g.districtId, dayType: DISTRICTS[g.districtId].schoolCalendar ? dayTypeOf({ month: d.month, day: d.day, weekday: d.weekday }) : undefined }, rng)
   let next = r.state
   const kind = r.fresh?.effect.staff
   if (kind) {
@@ -671,8 +672,7 @@ function nextDay(sim: Sim) {
 
 export function playGame(opts: SimOptions): GameResult {
   const rng = mulberry32(opts.seed)
-  const g = newGame({ shopName: '模擬', startMonth: opts.startMonth, term: 'infinite' }, rng)
-  g.districtId = opts.district ?? START_DISTRICT
+  const g = newGame({ shopName: '模擬', startMonth: opts.startMonth, term: 'infinite' }, rng, opts.district ?? START_DISTRICT)
   useSegments(g.districtId)
   const sim: Sim = { g, rng, profile: PROFILES[opts.strategy], strategy: opts.strategy, lastMenuDay: -99, memo: { menuLevel: 0, menuMonth: 0, lastHire: -99 } }
   const levelDay: Record<number, number> = { 1: 0 }

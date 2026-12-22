@@ -1,4 +1,5 @@
 import type { Gender } from '../data/customers'
+import type { DistrictId } from '../data/districts'
 import { tasteComment } from './comments'
 import { matchClassic } from './recipes'
 import { drawTasters, drinkStats, hasAlcohol, scoreRecipe, type Recipe, type Rng, type TasteResult } from './scoring'
@@ -19,10 +20,10 @@ export interface TastingOutcome {
 }
 
 /** 試喝一杯：隨機 4 位不同客群，只算口味與搭配；含酒時不抽 noAlcohol 客群。 */
-export function tasteDrink(recipe: Recipe, rng: Rng): TastingOutcome {
+export function tasteDrink(recipe: Recipe, rng: Rng, districtId?: DistrictId): TastingOutcome {
   const classic = matchClassic(recipe)
   const stats = drinkStats(recipe)
-  const tasters = drawTasters(rng, hasAlcohol(recipe))
+  const tasters = drawTasters(rng, hasAlcohol(recipe), undefined, districtId)
   const entries = tasters.map((t) => {
     const result = scoreRecipe(recipe, t.prefs)
     return { segmentId: t.segmentId, name: t.name, gender: t.gender, result, comment: tasteComment(stats, t, result, rng) }
