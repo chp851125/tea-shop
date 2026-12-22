@@ -40,6 +40,8 @@ import { recordRating, type Drink, type DrinkCategory } from './drinks'
 import { appraise, budgetOf, buildMenu, buyProbability, chooseIndex, orderComment, type MenuEntry } from './order'
 import { DAY_TYPES, STUDENT_BUDGET, type DayType } from '../data/school'
 import { dayTypeOf } from './school'
+import { BULK_MIN_OVERALL, BULK_MIN_PRICE_SCORE, BULK_SEC_PER_EXTRA, FACTORY_DAYS, type FactoryDayType } from '../data/factory'
+import { bulkQty, factoryDayOf } from './factory'
 import { makeTaster, type Rng } from './scoring'
 import { feelTemp } from './weather'
 
@@ -107,6 +109,8 @@ export interface DayConfig {
   boredMult?: number
   /** 行銷與維護：客人耐心倍率 */
   patienceMult?: number
+  /** 揪團機率倍率（事件；只有工業區有團購） */
+  bulkMult?: number
   /** 今天爆紅的飲料類別（流行風潮）：菜單有該類時人流變多，客人也更常挑該類 */
   trend?: DrinkCategory
 }
@@ -149,8 +153,10 @@ export interface Order {
   overall: number
   /** 封膜沒封好，漏杯（總評已扣分） */
   leaked?: boolean
-  /** 放學時段賣出的 */
+  /** 放學或交接班時段賣出的 */
   rush?: boolean
+  /** 團購杯數（1 杯不記）；price、cost 是單杯 */
+  qty?: number
   comment: string
 }
 
@@ -197,6 +203,8 @@ export interface DayState {
   district: District
   /** 今天的日型（只有有校曆的地區） */
   dayType?: DayType
+  /** 今天的廠區日型（只有工業區） */
+  factoryDay?: FactoryDayType
   menu: MenuEntry[]
   /** 目前時間（從 0 起算的營業秒數） */
   now: number
@@ -263,7 +271,7 @@ export function passerRate(cfg: DayConfig, d: District, hour: number): number {
 /** 每秒專程客數（知名度帶來）。 */
 export function destRate(cfg: DayConfig, d: District, hour: number, weightSum: number): number {
   const traffic = (MONTH_TRAFFIC[cfg.month] ?? 1) * WEATHER_DEST[cfg.weather] * (cfg.trafficMult ?? 1)
-  return (cfg.fame * DEST_PER_FAME * traffic * hourMult(d, hour)) / (weightSum * 3600)
+  return (cfg.fame * DEST_PER_FAME * (d.fameDraw ?? 1) * traffic * hourMult(d, hour)) / (weightSum * 3600)
 }
 
 function poisson(lambda: number, rng: Rng): number {
@@ -299,8 +307,18 @@ function patienceOf(reputation: number, regular: boolean, rng: Rng, mult = 1): n
   return base * jitter * (regular ? REGULAR_PATIENCE_MULT : 1) * mult
 }
 
-/** 現在是否在放學時段。 */
-export function rushNow(s: DayState, hour: number) {
+/** 一筆或多筆訂單的總杯數。 */
+export function cupsOf(orders: readonly Order[]): number {
+  return orders.reduce((a, o) => a + (o.qty ?? 1), 0)
+}
+
+/** 現在是否在尖峰時段（放學、交接班）。groupChance 只有放學才有。 */
+export function rushNow(s: DayState, hour: number): { patience: number; groupChance?: number; name?: string } | undefined {
+  if (s.factoryDay) {
+    const def = FACTORY_DAYS[s.factoryDay]
+    const w = def.shifts.find((x) => hour >= x.from && hour < x.to)
+    return w && { patience: def.shiftPatience, name: w.name }
+  }
   const rush = s.dayType && DAY_TYPES[s.dayType].rush
   return rush && hour >= rush.from && hour < rush.to ? rush : undefined
 }
@@ -308,7 +326,7 @@ export function rushNow(s: DayState, hour: number) {
 /** 放學時段：學生常拉同學一起排。 */
 function bringFriends(s: DayState, c: Customer, source: 'walk' | 'recruit', rng: Rng): void {
   const rush = rushNow(s, hourOf(Math.min(s.now, s.endSec - 1)))
-  if (!rush || STUDENT_BUDGET[c.segmentId] === undefined || rng() >= rush.groupChance) return
+  if (!rush?.groupChance || STUDENT_BUDGET[c.segmentId] === undefined || rng() >= rush.groupChance) return
   const seg = SEGMENT_BY_ID.get(c.segmentId)!
   const n = rng() < 0.35 ? 2 : 1
   for (let i = 0; i < n; i++) {
@@ -339,23 +357,27 @@ function scalePrices(drinks: readonly Drink[], mult: number): readonly Drink[] {
   return mult === 1 ? drinks : drinks.map((d) => ({ ...d, price: Math.max(1, Math.round(d.price * mult)) }))
 }
 
-/** 有校曆的地區：依日型換掉人流曲線，並調整人流、耐心、客群。 */
-function applyCalendar(config: DayConfig): { config: DayConfig; district: District; dayType?: DayType } {
-  const district = DISTRICTS[config.districtId]
-  if (!district.schoolCalendar || config.day === undefined || config.weekday === undefined) return { config, district }
-  const dayType = dayTypeOf({ month: config.month, day: config.day, weekday: config.weekday })
-  const def = DAY_TYPES[dayType]
+/** 有校曆或廠區行事曆的地區：依日型換掉人流曲線，並調整人流、耐心、客群；地區的體感溫度也在這裡加上。 */
+function applyCalendar(base: DayConfig): { config: DayConfig; district: District; dayType?: DayType; factoryDay?: FactoryDayType } {
+  const district = DISTRICTS[base.districtId]
+  const config = district.heatShift ? { ...base, tempShift: (base.tempShift ?? 0) + district.heatShift } : base
+  if ((!district.schoolCalendar && !district.factoryCalendar) || config.day === undefined || config.weekday === undefined) return { config, district }
+  const date = { month: config.month, day: config.day, weekday: config.weekday }
+  const dayType = district.schoolCalendar ? dayTypeOf(date) : undefined
+  const factoryDay = district.factoryCalendar ? factoryDayOf(date) : undefined
+  const def = factoryDay ? FACTORY_DAYS[factoryDay] : DAY_TYPES[dayType!]
   const segmentBoost: Record<string, number> = { ...(config.segmentBoost ?? {}) }
   for (const [k, v] of Object.entries(def.segments)) segmentBoost[k] = (segmentBoost[k] ?? 1) * v
   return {
     dayType,
+    factoryDay,
     district: { ...district, hourMult: def.hourMult },
     config: { ...config, trafficMult: (config.trafficMult ?? 1) * def.traffic, patienceMult: (config.patienceMult ?? 1) * def.patience, segmentBoost },
   }
 }
 
 export function startDay(base: DayConfig, rng: Rng): DayState {
-  const { config, district, dayType } = applyCalendar(base)
+  const { config, district, dayType, factoryDay } = applyCalendar(base)
   const weightSum = hourWeightSum(district)
   // 打折類行銷只改當天的售價（價目表與結算寫回的飲料不變）
   const costMult = config.costMult ?? 1
@@ -366,6 +388,7 @@ export function startDay(base: DayConfig, rng: Rng): DayState {
     config: trendOn ? { ...config, trafficMult: (config.trafficMult ?? 1) * TREND_TRAFFIC_MULT } : config,
     district,
     ...(dayType ? { dayType } : {}),
+    ...(factoryDay ? { factoryDay } : {}),
     menu,
     now: 0,
     endSec: (CLOSE_HOUR - OPEN_HOUR) * 3600,
@@ -539,6 +562,14 @@ function serve(s: DayState, c: Customer, hour: number, rng: Rng): number {
   const leaked = (cfg.leakChance ?? 0) > 0 && rng() < (cfg.leakChance ?? 0)
   const a = leaked ? { ...a0, overall: Math.max(0, a0.overall - LEAK_PENALTY) } : a0
 
+  // 工業區團購：價格公道、夠好喝才會幫整組買
+  let qty = 1
+  if (s.factoryDay && a.price >= BULK_MIN_PRICE_SCORE && a.overall >= BULK_MIN_OVERALL) {
+    const def = FACTORY_DAYS[s.factoryDay]
+    const chance = (rushNow(s, hour) ? def.shiftBulk : def.otherBulk) * (cfg.bulkMult ?? 1)
+    qty = bulkQty(c.segmentId, chance, cfg.reputation, rng)
+  }
+
   const taster = { segmentId: c.segmentId, name: c.name, gender: c.gender, prefs: c.prefs }
   const order: Order = {
     at: s.now,
@@ -558,6 +589,7 @@ function serve(s: DayState, c: Customer, hour: number, rng: Rng): number {
     overall: Math.round(a.overall * 10) / 10,
     ...(leaked ? { leaked: true } : {}),
     ...(rushNow(s, hour) ? { rush: true } : {}),
+    ...(qty > 1 ? { qty } : {}),
     comment: orderComment(entry, a, taster, rng, leaked),
   }
   s.orders.push(order)
@@ -570,7 +602,7 @@ function serve(s: DayState, c: Customer, hour: number, rng: Rng): number {
   } else if (s.district.hasRegulars) {
     maybeBecomeRegular(s, c, entry, a.overall, rng)
   }
-  return s.serviceSec
+  return s.serviceSec * (1 + (qty - 1) * BULK_SEC_PER_EXTRA)
 }
 
 function maybeBecomeRegular(s: DayState, c: Customer, entry: MenuEntry, overall: number, rng: Rng): void {
@@ -617,12 +649,12 @@ export interface DaySummary {
 }
 
 export function summarize(s: DayState): DaySummary {
-  const revenue = s.orders.reduce((a, o) => a + o.price, 0)
-  const cost = s.orders.reduce((a, o) => a + o.cost, 0)
+  const revenue = s.orders.reduce((a, o) => a + o.price * (o.qty ?? 1), 0)
+  const cost = s.orders.reduce((a, o) => a + o.cost * (o.qty ?? 1), 0)
   const perDrink: Record<string, number> = {}
   const names: Record<string, string> = {}
   for (const o of s.orders) {
-    perDrink[o.drinkId] = (perDrink[o.drinkId] ?? 0) + 1
+    perDrink[o.drinkId] = (perDrink[o.drinkId] ?? 0) + (o.qty ?? 1)
     names[o.drinkId] = o.drinkName
   }
   const top3 = Object.entries(perDrink)
@@ -635,7 +667,7 @@ export function summarize(s: DayState): DaySummary {
     cost,
     profit: revenue - cost,
     margin: revenue > 0 ? (revenue - cost) / revenue : 0,
-    averageScore: s.orders.length > 0 ? s.orders.reduce((a, o) => a + o.overall, 0) / s.orders.length : 0,
+    averageScore: s.orders.length > 0 ? s.orders.reduce((a, o) => a + o.overall * (o.qty ?? 1), 0) / cupsOf(s.orders) : 0,
     top3,
     perDrink,
   }

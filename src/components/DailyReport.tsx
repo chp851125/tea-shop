@@ -77,6 +77,11 @@ export default function DailyReport({ record: r, progress, level, leftAtClose, w
           ))}
         </div>
       )}
+      {r.factoryDay && (
+        <div className="dr-lost">
+          交接班時段 {r.rushCups ?? 0} 杯、團購 {r.bulkCups ?? 0} 杯、最大一單 {r.bigOrder ?? 0} 杯
+        </div>
+      )}
       <div className="dr-lost">
         流失：等太久 {r.abandoned} 位、看完沒買 {r.noBuy} 位、打烊時還在排 {leftAtClose} 位
       </div>

@@ -12,6 +12,7 @@ import type { DayRecord } from './report'
 import { newTrend } from './trends'
 import { EVENTS } from '../data/events'
 import { DAY_TYPES } from '../data/school'
+import { FACTORY_DAYS } from '../data/factory'
 import { newEvents } from './events'
 import { TREND_CATEGORY_LEVEL } from '../data/trends'
 import { MAX_STAFF } from '../data/recruit'
@@ -95,8 +96,9 @@ function validRecord(r: unknown): boolean {
   if (!DAY_NUM_FIELDS.every((k) => isNum(r[k]))) return false
   if (r.promo !== undefined && !isNum(r.promo)) return false
   // 後來加的統計欄位：舊存檔沒有，有的話要是數字
-  if (['complaints', 'clean', 'iceCups', 'iceScore', 'hotCups', 'hotScore', 'rushCups'].some((k) => r[k] !== undefined && !isNum(r[k]))) return false
+  if (['complaints', 'clean', 'iceCups', 'iceScore', 'hotCups', 'hotScore', 'rushCups', 'bulkCups', 'bigOrder'].some((k) => r[k] !== undefined && !isNum(r[k]))) return false
   if (r.events !== undefined && !isStrArr(r.events)) return false
+  if (r.factoryDay !== undefined && !(isStr(r.factoryDay) && r.factoryDay in FACTORY_DAYS)) return false
   if (r.dayType !== undefined && !(isStr(r.dayType) && r.dayType in DAY_TYPES)) return false
   return isObj(r.perDrink) && Object.values(r.perDrink).every((d) => isObj(d) && isStr(d.name) && isNum(d.cups) && isNum(d.revenue) && isNum(d.scoreSum))
 }
@@ -171,6 +173,7 @@ function parseHonors(raw: unknown, history: DayRecord[]): HonorState | undefined
   const carried = raw.carried
   if (carried !== undefined && !(isObj(carried) && isNum(carried.cups) && isNum(carried.revenue))) return undefined
   if (raw.school !== undefined && !isNumRecord(raw.school)) return undefined
+  if (raw.factory !== undefined && !isNumRecord(raw.factory)) return undefined
   const unlocked: HonorState['unlocked'] = {}
   for (const [id, st] of Object.entries(raw.unlocked)) {
     if (!validStamp(st)) return undefined

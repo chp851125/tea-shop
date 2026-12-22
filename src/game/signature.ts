@@ -22,9 +22,9 @@ export function signatureBonus(sig: Signature | null): number {
 }
 
 /** 打烊：把當天賣出的招牌杯數累進去。 */
-export function addSignatureCups(sig: Signature | null, orders: readonly { drinkId: string }[]): Signature | null {
+export function addSignatureCups(sig: Signature | null, orders: readonly { drinkId: string; qty?: number }[]): Signature | null {
   if (!sig) return null
-  const n = orders.filter((o) => o.drinkId === sig.drinkId).length
+  const n = orders.reduce((a, o) => a + (o.drinkId === sig.drinkId ? (o.qty ?? 1) : 0), 0)
   return n === 0 ? sig : { ...sig, cups: sig.cups + n }
 }
 

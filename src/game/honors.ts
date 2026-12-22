@@ -98,6 +98,26 @@ export interface HonorState {
   carried?: { cups: number; revenue: number }
   /** 文教區累計（成就用）：放學時段單日最多杯、考試週杯數、寒暑假營業額、銅板價單日最多杯 */
   school?: SchoolStats
+  /** 工業區累計（成就用）：交接班單日最多杯、團購單日最多杯、最大一單、趕工期杯數 */
+  factory?: FactoryStats
+}
+
+export interface FactoryStats {
+  shiftBest: number
+  bulkBest: number
+  bigOrder: number
+  overtimeCups: number
+}
+
+const NO_FACTORY: FactoryStats = { shiftBest: 0, bulkBest: 0, bigOrder: 0, overtimeCups: 0 }
+
+function addFactoryDay(prev: FactoryStats, r: DayRecord): FactoryStats {
+  return {
+    shiftBest: Math.max(prev.shiftBest, r.rushCups ?? 0),
+    bulkBest: Math.max(prev.bulkBest, r.bulkCups ?? 0),
+    bigOrder: Math.max(prev.bigOrder, r.bigOrder ?? 0),
+    overtimeCups: prev.overtimeCups + (r.factoryDay === 'overtime' ? r.cups : 0),
+  }
 }
 
 export interface SchoolStats {
@@ -383,6 +403,7 @@ export function settleDay(prev: HonorState, c: DayContext): DaySettle {
   let reward = NO_REWARD
 
   if (c.districtId === 'school' && last.dayType) h = { ...h, school: addSchoolDay(h.school ?? NO_SCHOOL, last) }
+  if (c.districtId === 'industrial' && last.factoryDay) h = { ...h, factory: addFactoryDay(h.factory ?? NO_FACTORY, last) }
 
   // 撐過的重大事件
   if (c.majorHit && !h.majorKinds.includes(c.majorHit)) h = { ...h, majorKinds: unique(h.majorKinds, c.majorHit) }
@@ -502,6 +523,7 @@ export interface Snapshot {
   /** 拿過月排行第一的地區 */
   firstIn: ReadonlySet<string>
   school: SchoolStats
+  factory: FactoryStats
 }
 
 export function snapshotOf(h: HonorState, c: Pick<DayContext, 'districtId' | 'cleared' | 'history' | 'staff' | 'level' | 'fame' | 'reputation' | 'bookSize'>): Snapshot {
@@ -521,6 +543,7 @@ export function snapshotOf(h: HonorState, c: Pick<DayContext, 'districtId' | 'cl
     contestWins: new Set(h.results.filter((r) => r.kind === 'contest' && r.won).map((r) => r.id)),
     bestShopWins: h.results.filter((r) => r.id === 'bestShop' && r.won).length,
     school: h.school ?? NO_SCHOOL,
+    factory: h.factory ?? NO_FACTORY,
     cleared: new Set([...(c.cleared ?? []), ...(c.level >= MAX_LEVEL ? [c.districtId] : [])]),
     firstIn: new Set(h.boards.filter((b) => b.rank === 1).map((b) => b.district ?? START_DISTRICT)),
   }
@@ -542,6 +565,7 @@ export function ruleProgress(rule: AchieveRule, s: Snapshot): { cur: number; tar
     case 'zeroComplaint': return { cur: s.zeroMonths, target: rule.count }
     case 'majorKinds': return { cur: s.majorKinds.length, target: rule.count }
     case 'schoolStat': return { cur: s.school[rule.key], target: rule.count }
+    case 'factoryStat': return { cur: s.factory[rule.key], target: rule.count }
     default: return null
   }
 }

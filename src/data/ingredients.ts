@@ -113,4 +113,7 @@ export const INGREDIENTS: readonly Ingredient[] = [
   // 文教區限定
   { id: 'marble_soda', name: '彈珠汽水', level: 1, category: 'seasoning', sweet: 4, sour: 1, bitter: 0, rich: 0, aroma: 3, cost: 4, unlockCost: 1200, alcohol: false, district: 'school' },
   { id: 'popping_candy', name: '跳跳糖', level: 2, category: 'topping', sweet: 4, sour: 2, bitter: 0, rich: 1, aroma: 2, cost: 4, unlockCost: 1800, alcohol: false, district: 'school' },
+  // 工業區限定
+  { id: 'salt_plum', name: '鹹梅汁', level: 1, category: 'seasoning', sweet: 3, sour: 4, bitter: 1, rich: 1, aroma: 2, cost: 4, unlockCost: 1200, alcohol: false, district: 'industrial' },
+  { id: 'maltose', name: '麥芽膏', level: 2, category: 'seasoning', sweet: 5, sour: 0, bitter: 0, rich: 4, aroma: 3, cost: 5, unlockCost: 1800, alcohol: false, district: 'industrial' },
 ]

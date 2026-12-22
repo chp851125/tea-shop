@@ -3,6 +3,7 @@ import type { DistrictId } from '../data/districts'
 import { MAINTENANCE } from '../data/marketing'
 import type { Weather } from '../data/weather'
 import type { DayType } from '../data/school'
+import type { FactoryDayType } from '../data/factory'
 import type { DayConfig } from './day'
 import { isStarter, type HiredStaff } from './interview'
 import type { DayMods } from './marketing'
@@ -47,7 +48,7 @@ export interface RollContext {
   hired: number
   districtId: DistrictId
   /** 那天的日型（有校曆的地區才有） */
-  dayType?: DayType
+  dayType?: DayType | FactoryDayType
 }
 
 function eligible(def: EventDef, c: RollContext, last: Record<string, number>): boolean {
@@ -133,6 +134,7 @@ export interface Resolved {
 const MULT_FIELDS: readonly (readonly [keyof EventEffect, 'low' | 'high'])[] = [
   ['traffic', 'low'],
   ['patience', 'low'],
+  ['bulk', 'low'],
   ['service', 'high'],
   ['cost', 'high'],
 ]
@@ -212,10 +214,11 @@ export interface EventMods {
   join: number
   recruit: number
   cost: number
+  bulk: number
   segment: Readonly<Record<string, number>>
 }
 
-export const NEUTRAL_EVENT: EventMods = { traffic: 1, tempShift: 0, patience: 1, taste: 0, service: 1, leak: 0, join: 0, recruit: 0, cost: 1, segment: {} }
+export const NEUTRAL_EVENT: EventMods = { traffic: 1, tempShift: 0, patience: 1, taste: 0, service: 1, leak: 0, join: 0, recruit: 0, cost: 1, bulk: 1, segment: {} }
 
 export function eventMods(r: Resolved | null): EventMods {
   if (!r || !r.hit) return NEUTRAL_EVENT
@@ -230,11 +233,12 @@ export function eventMods(r: Resolved | null): EventMods {
     join: e.join ?? 0,
     recruit: e.recruit ?? 0,
     cost: e.cost ?? 1,
+    bulk: e.bulk ?? 1,
     segment: e.segment ?? {},
   }
 }
 
-export type EventedMods = DayMods & Pick<DayConfig, 'tempShift' | 'costMult'>
+export type EventedMods = DayMods & Pick<DayConfig, 'tempShift' | 'costMult' | 'bulkMult'>
 
 /** 事件疊上道具、設備、員工、行銷維護之後的營業加成。 */
 export function applyEventMods(m: DayMods, e: EventMods): EventedMods {
@@ -252,6 +256,7 @@ export function applyEventMods(m: DayMods, e: EventMods): EventedMods {
     segmentBoost,
     tempShift: e.tempShift,
     costMult: e.cost,
+    bulkMult: e.bulk,
   }
 }
 

@@ -10,7 +10,7 @@ import { MAX_STAFF } from '../data/recruit'
 import { SUGAR_LEVELS, type Portion, type SugarLevel } from '../data/scoring'
 import { CLASSIC_RECIPES } from '../data/recipes'
 import { nextDate } from '../game/calendar'
-import { finishDay, recruit, startDay, tick, type DayState, type Order } from '../game/day'
+import { cupsOf, finishDay, recruit, startDay, tick, type DayState, type Order } from '../game/day'
 import { createDrink, isOnSale, listBlock, maxListed, recordRating, setListed, suggestedPrice, type Drink } from '../game/drinks'
 import { applyEventMods, applyStaffEvent, eventMods, resolveToday, rollEvent } from '../game/events'
 import { dailyFees, pay, settleWallet } from '../game/finance'
@@ -19,7 +19,7 @@ import { hire, hiredCount } from '../game/interview'
 import { applyRepDelta, mergeMods, nextCleanliness, nextHeat, planCost, planEffects, toggleMarketing, toggleMaintenance, type Plan } from '../game/marketing'
 import { availableBaseTeas, availableMethods, cupCost, ingredientLock, maxIngredients, type MixState } from '../game/mixing'
 import { appraise, budgetOf, buildMenu, buyProbability } from '../game/order'
-import { dayTypeOf } from '../game/school'
+import { eventDayType } from '../game/factory'
 import { recipeKey } from '../game/recipes'
 import { appendRecord, buildDayRecord, currentMonthRevenue } from '../game/report'
 import { newGame, type GameData } from '../game/run'
@@ -189,7 +189,7 @@ function mixValue(mix: MixState, price: number, month: number, level: number, di
   const drink: Drink = { id: 'tmp', name: 'tmp', mix, price, listed: true, ratingSum: 0, ratingCount: 0 }
   const entry = buildMenu([drink], level, month)[0]
   if (!entry) return { perSeg: SEG_LIST.map(() => 0), mean: 0, avgScore: 0 }
-  const feel = tempFeel(month)
+  const feel = tempFeel(month) + (DISTRICTS[districtId].heatShift ?? 0)
   const perSeg: number[] = []
   let mean = 0
   let score = 0
@@ -616,7 +616,7 @@ function playDay(sim: Sim): { record: ReturnType<typeof buildDayRecord>; orders:
   g.cleanliness = newClean
   g.plan = nextHeat(g.plan)
   const gate = (f: number, r: number) => checkLevelUp(g.level, { monthRevenue: currentMonthRevenue(newHistory), fame: f, reputation: r, cleanliness: newClean })
-  const settled = settleStaffDay(g.staff, duty, { cups: orders.length, fatigueRate: buffs.fatigueRate }, rng)
+  const settled = settleStaffDay(g.staff, duty, { cups: cupsOf(orders), fatigueRate: buffs.fatigueRate }, rng)
   const newDrinks = g.drinks.map((d) => orders.filter((o) => o.drinkId === d.id).reduce((acc, o) => recordRating(acc, o.overall), d))
   const hs = settleDay(g.honors, {
     districtId: g.districtId,
@@ -656,7 +656,7 @@ function nextDay(sim: Sim) {
   }
   g.date = { day: d.day, weekday: d.weekday }
   const rolled = rollWeather(d.month, rng)
-  const r = rollEvent(g.events, { day: g.history.length, month: d.month, weather: rolled, level: g.level, reputation: g.reputation, hired: hiredCount(g.staff), districtId: g.districtId, dayType: DISTRICTS[g.districtId].schoolCalendar ? dayTypeOf({ month: d.month, day: d.day, weekday: d.weekday }) : undefined }, rng)
+  const r = rollEvent(g.events, { day: g.history.length, month: d.month, weather: rolled, level: g.level, reputation: g.reputation, hired: hiredCount(g.staff), districtId: g.districtId, dayType: eventDayType(g.districtId, d) }, rng)
   let next = r.state
   const kind = r.fresh?.effect.staff
   if (kind) {
@@ -697,9 +697,10 @@ export function playGame(opts: SimOptions): GameResult {
       if (!mix) continue
       const k = drinkKey(mix)
       const t = (drinks[k] ??= { name: describeMix(mix), cups: 0, revenue: 0, profit: 0 })
-      t.cups++
-      t.revenue += o.price
-      t.profit += o.price - o.cost
+      const n = o.qty ?? 1
+      t.cups += n
+      t.revenue += o.price * n
+      t.profit += (o.price - o.cost) * n
     }
     opts.onDay?.({ day: g.history.length, level: g.level, cups: record.cups, revenue: record.revenue, visitors: record.visitors, abandoned: record.abandoned, noBuy: record.noBuy, fame: g.fame, reputation: g.reputation, cleanliness: g.cleanliness, cash: g.wallet.cash, listed: onSale(sim).length, avg: record.averageScore })
     if (g.level > levelBefore) levelDay[g.level] = g.history.length

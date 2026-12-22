@@ -1,7 +1,8 @@
 import { LEVEL_REQUIREMENTS, MAX_LEVEL, TREND_DAYS } from '../data/levels'
 import type { Weather } from '../data/weather'
 import type { DayType } from '../data/school'
-import type { DayState } from './day'
+import type { FactoryDayType } from '../data/factory'
+import { cupsOf, type DayState } from './day'
 import { netProfit, type DailyFees } from './finance'
 import { COMPLAINT_SCORE } from '../data/honors'
 
@@ -45,6 +46,10 @@ export interface DayRecord {
   /** 文教區：當天日型、放學時段賣出的杯數（其他地區沒有） */
   dayType?: DayType
   rushCups?: number
+  /** 工業區：當天廠區日型、團購賣出的杯數、最大一單的杯數（交接班杯數記在 rushCups） */
+  factoryDay?: FactoryDayType
+  bulkCups?: number
+  bigOrder?: number
   /** 當天的清潔度（衛生評鑑用；舊存檔沒有這欄） */
   clean?: number
   /** 冰飲、熱飲各賣幾杯、總評加總（夏季冰飲賽、冬季熱飲賽用；舊存檔沒有這幾欄） */
@@ -76,25 +81,27 @@ export function buildDayRecord(s: DayState, meta: DayMeta, fees: DailyFees = { s
   let hotScore = 0
   const temperature = new Map(s.menu.map((m) => [m.drink.id, m.temperature]))
   for (const o of s.orders) {
+    const n = o.qty ?? 1
     if (o.overall < COMPLAINT_SCORE) complaints++
     if (temperature.get(o.drinkId) === 'hot') {
-      hotCups++
-      hotScore += o.overall
+      hotCups += n
+      hotScore += o.overall * n
     } else {
-      iceCups++
-      iceScore += o.overall
+      iceCups += n
+      iceScore += o.overall * n
     }
-    revenue += o.price
-    cost += o.cost
-    scoreSum += o.overall
+    revenue += o.price * n
+    cost += o.cost * n
+    scoreSum += o.overall * n
     const d = (perDrink[o.drinkId] ??= { name: o.drinkName, cups: 0, revenue: 0, scoreSum: 0 })
     d.name = o.drinkName
-    d.cups++
-    d.revenue += o.price
-    d.scoreSum += o.overall
+    d.cups += n
+    d.revenue += o.price * n
+    d.scoreSum += o.overall * n
   }
   const st = s.stats
-  const cups = s.orders.length
+  const cups = cupsOf(s.orders)
+  const rushCups = cupsOf(s.orders.filter((o) => o.rush))
   return {
     ...meta,
     visitors: st.joinedWalk + st.joinedFame + st.joinedRegular + st.joinedRecruit,
@@ -107,7 +114,8 @@ export function buildDayRecord(s: DayState, meta: DayMeta, fees: DailyFees = { s
     promo: fees.promo ?? 0,
     net: netProfit(revenue, cost, fees),
     complaints,
-    ...(s.dayType ? { dayType: s.dayType, rushCups: s.orders.filter((o) => o.rush).length } : {}),
+    ...(s.dayType ? { dayType: s.dayType, rushCups } : {}),
+    ...(s.factoryDay ? { factoryDay: s.factoryDay, rushCups, bulkCups: cupsOf(s.orders.filter((o) => o.qty)), bigOrder: Math.max(0, ...s.orders.map((o) => o.qty ?? 1)) } : {}),
     iceCups,
     iceScore,
     hotCups,

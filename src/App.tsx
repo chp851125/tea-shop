@@ -34,7 +34,8 @@ import { clearedDistricts, openingDate, switchDistrict } from './game/district'
 import { DISTRICTS } from './data/districts'
 import { MAX_LEVEL } from './data/levels'
 import type { GameDate } from './game/calendar'
-import { dayTypeOf } from './game/school'
+import { eventDayType } from './game/factory'
+import { cupsOf } from './game/day'
 import AchievementsPage from './components/AchievementsPage'
 import HonorDialog from './components/HonorDialog'
 import { achievementCounts, settleDay, type HonorReport, type HonorState } from './game/honors'
@@ -267,7 +268,7 @@ function Game({ initial, unsaved, onExit, onMove }: GameProps) {
     const gate = (f: number, r: number) => checkLevelUp(level, { monthRevenue: currentMonthRevenue(newHistory), fame: f, reputation: r, cleanliness: newClean })
     // 員工：上班的人累積疲勞與經驗、可能過勞生病；沒上班的人恢復。排休只管一天
     const today = dutyToday.current ?? { duty, fatigueRate: buffs.fatigueRate }
-    const settled = settleStaffDay(staff, today.duty, { cups: orders.length, fatigueRate: today.fatigueRate }, Math.random)
+    const settled = settleStaffDay(staff, today.duty, { cups: cupsOf(orders), fatigueRate: today.fatigueRate }, Math.random)
     const newDrinks = drinks.map((d) => orders.filter((o) => o.drinkId === d.id).reduce((acc, o) => recordRating(acc, o.overall), d))
     // 榮譽：創意獎、月排行、比賽、年度獎、成就；獎勵（現金、知名度、口碑）一併入帳，再判斷升級
     const hs = settleDay(honors, {
@@ -309,7 +310,7 @@ function Game({ initial, unsaved, onExit, onMove }: GameProps) {
 
   // 換日：抽今天的事件（員工事件當場生效；颱風會改天氣）。回傳最後的天氣
   const onNewDay = (date: GameDate, rolled: Weather): Weather => {
-    const dayType = DISTRICTS[districtId].schoolCalendar ? dayTypeOf(date) : undefined
+    const dayType = eventDayType(districtId, date)
     const r = rollEvent(events, { day: history.length, month: date.month, weather: rolled, level, reputation, hired: hiredCount(staff), districtId, dayType }, Math.random)
     let next = r.state
     const kind = r.fresh?.effect.staff

@@ -1,6 +1,6 @@
 // 地區資料：路人流量、時段分布、客群權重。租金在 economy.ts、對手店在 honors.ts。
-// 商業、工業區目前是簡易版（數值皆為草案）；專屬規則與限定材料之後再加。
-// 文教區的校曆、各日型人流與零用錢在 school.ts。
+// 商業區目前是簡易版（數值皆為草案）；專屬規則與限定材料之後再加。
+// 文教區的校曆、各日型人流與零用錢在 school.ts；工業區的廠區行事曆與團購在 factory.ts。
 
 export type DistrictId = 'residential' | 'school' | 'business' | 'industrial'
 
@@ -31,6 +31,12 @@ export interface District {
   hasRegulars: boolean
   /** 有校曆：人流依上課日／考試週／假日／寒暑假改變（hourMult 會被日型覆蓋），學生有零用錢上限 */
   schoolCalendar?: boolean
+  /** 有廠區行事曆：交接班尖峰、團購（hourMult 會被日型覆蓋） */
+  factoryCalendar?: boolean
+  /** 知名度帶來的專程客倍率（沒寫為 1） */
+  fameDraw?: number
+  /** 整區體感溫度加成（°C，沒寫為 0） */
+  heatShift?: number
   /** 整區的價格敏感度倍率（沒寫為 1） */
   priceSensitivity?: number
 }
@@ -107,14 +113,22 @@ export const DISTRICTS: Readonly<Record<DistrictId, District>> = {
     id: 'industrial',
     name: '工業區',
     icon: '🏭',
-    blurb: '跟著輪班走的尖峰，客人口味偏重。',
-    passersPerMinute: 0.085,
-    hourMult: { 10: 0.6, 11: 0.8, 12: 2.0, 13: 0.6, 14: 0.5, 15: 1.6, 16: 1.6, 17: 0.9, 18: 1.0, 19: 0.8, 20: 1.4, 21: 1.0 },
-    segmentWeights: { engineer: 10, delivery_rider: 6, night_nurse: 4, ball_uncle: 6, ant_man: 3, new_dad: 4, office_worker: 3, grandpa: 3, college_student: 2 },
+    blurb: '交接班一到整批人湧進來，一個人常幫整組代買；廠區悶熱、口味要重。',
+    passersPerMinute: 0.055,
+    factoryCalendar: true,
+    priceSensitivity: 0.9,
+    heatShift: 3,
+    fameDraw: 0.55,
+    hourMult: { 10: 0.3, 11: 0.4, 12: 3.6, 13: 0.4, 14: 0.25, 15: 0.4, 16: 3.4, 17: 0.8, 18: 0.5, 19: 0.5, 20: 3.0, 21: 0.5 },
+    segmentWeights: {
+      forklift: 7, welder: 7, trucker: 5, line_lead: 5, qc: 6, canteen: 4,
+      engineer: 5, delivery_rider: 3, office_worker: 2, ball_uncle: 2, ant_man: 2, new_dad: 2, college_student: 2,
+    },
     segmentHourBoosts: {
-      night_nurse: [{ from: 19, to: 22, mult: 2.5 }],
+      canteen: [{ from: 10, to: 12, mult: 2.5 }],
+      trucker: [{ from: 13, to: 16, mult: 2 }],
+      line_lead: [{ from: 16, to: 17, mult: 1.5 }],
       ball_uncle: [{ from: 17, to: 20, mult: 1.8 }],
-      grandpa: [{ from: 10, to: 12, mult: 1.6 }],
     },
     hasRegulars: true,
   },

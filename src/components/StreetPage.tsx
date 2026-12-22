@@ -9,9 +9,11 @@ import { nextDate, weekdayName, type GameDate } from '../game/calendar'
 import { DISTRICTS } from '../data/districts'
 import { DAY_TYPES } from '../data/school'
 import { dayLabel, dayTypeOf, upcomingPeriod } from '../game/school'
+import { FACTORY_DAYS } from '../data/factory'
+import { factoryDayOf, factoryLabel, upcomingFactoryPeriod } from '../game/factory'
 import { effectiveSpeed, formatClock, hourOf, isNight, stepsFor, type Speed } from '../game/clock'
 import type { EventedMods, EventView } from '../game/events'
-import { finishDay, recruit, rushNow, startDay, tick, type DayState, type Order, type Regular } from '../game/day'
+import { cupsOf, finishDay, recruit, rushNow, startDay, tick, type DayState, type Order, type Regular } from '../game/day'
 import type { DistrictId } from '../data/districts'
 import type { Drink, DrinkCategory } from '../game/drinks'
 import { buildMenu } from '../game/order'
@@ -244,12 +246,13 @@ export default function StreetPage({ districtId, uniformTier = 1, active, level,
   // ---------- 繪製用的衍生資料 ----------
   const today = { month, day: date.day, weekday: date.weekday }
   const school = DISTRICTS[districtId].schoolCalendar ? { def: DAY_TYPES[dayTypeOf(today)], label: dayLabel(today), next: upcomingPeriod(today) } : null
+  const factory = DISTRICTS[districtId].factoryCalendar ? { def: FACTORY_DAYS[factoryDayOf(today)], label: factoryLabel(today), next: upcomingFactoryPeriod(today) } : null
   const s = dayRef.current
   const nowF = s ? s.now + carryRef.current : 0
   const hour = s ? hourOf(Math.min(s.now, s.endSec - 1)) : 10
   const bgOk = useArtOk(`backgrounds/${districtId}`)
   const night = phase === 'open' && isNight(month, hour)
-  const profitSoFar = s ? s.orders.reduce((a, o) => a + o.price - o.cost, 0) : 0
+  const profitSoFar = s ? s.orders.reduce((a, o) => a + (o.price - o.cost) * (o.qty ?? 1), 0) : 0
   const cash = wallet.cash + (phase === 'open' ? profitSoFar : 0)
   const fees = dailyFees(districtId, staff)
   const left = graceLeft(wallet)
@@ -281,6 +284,7 @@ export default function StreetPage({ districtId, uniformTier = 1, active, level,
         <span>知名度 <b>{fame}</b></span>
         <span>清潔度 <b>{Math.round(cleanliness)}</b></span>
         {school && <span className="st-daytype">{school.label}</span>}
+        {factory && <span className="st-daytype">{factory.label}</span>}
         <span className="dim">LV{level}</span>
         {night && <span className="st-night">🌙 夜晚</span>}
         <span className="st-speed">
@@ -313,6 +317,9 @@ export default function StreetPage({ districtId, uniformTier = 1, active, level,
           {/* 文教區街景佔位：背景圖缺圖時畫一個校門色塊 */}
           {school && !bgOk && <div className="sc-gate"><span>校門（佔位）</span></div>}
           {school && s && phase === 'open' && rushNow(s, hour) && <div className="sc-rush">🔔 放學了！</div>}
+          {/* 工業區街景佔位：缺背景圖時畫廠房與煙囪色塊 */}
+          {factory && !bgOk && <div className="sc-plant"><i /><i /><span>廠房（佔位）</span></div>}
+          {factory && s && phase === 'open' && rushNow(s, hour) && <div className="sc-rush">⏰ {rushNow(s, hour)!.name}！</div>}
           <div className="sc-tag" style={{ left: '2%', top: '20%' }}>人行道（點路人招攬）</div>
 
           {s && phase === 'open' && (
@@ -357,6 +364,7 @@ export default function StreetPage({ districtId, uniformTier = 1, active, level,
                     onClick={() => setSelected(s.serving!.customer.id)}
                   >
                     <span className="face">{s.serving.bought ? '😀' : '🤔'}</span>
+                    {(orderOf(s.serving.customer.id)?.qty ?? 1) > 1 && <span className="sc-qty">×{orderOf(s.serving.customer.id)!.qty}</span>}
                   </Cust>
                   <div className="serving-bar" style={{ left: `${COUNTER_X}%`, top: `${QUEUE_Y}%` }}>
                     <i style={{ width: `${clamp01((nowF - s.serving.startedAt) / (s.serving.until - s.serving.startedAt)) * 100}%` }} />
@@ -377,6 +385,7 @@ export default function StreetPage({ districtId, uniformTier = 1, active, level,
                   >
                     <span className="face">{o.overall >= 7 ? '😋' : o.overall >= 5 ? '🙂' : '😒'}</span>
                     <span className="cup" />
+                    {o.qty && <span className="sc-qty">×{o.qty}</span>}
                   </Cust>
                 )
               })}
@@ -392,7 +401,7 @@ export default function StreetPage({ districtId, uniformTier = 1, active, level,
             <h3>今日</h3>
             {s ? (
               <div>
-                杯數 {s.orders.length}｜排隊 {s.queue.length}｜離開 {s.stats.abandoned + s.stats.noBuy}
+                杯數 {cupsOf(s.orders)}｜排隊 {s.queue.length}｜離開 {s.stats.abandoned + s.stats.noBuy}
                 <br />
                 招攬 {s.stats.recruitSucceeded}/{s.stats.recruitTried}｜今日毛利 ${Math.round(profitSoFar)}
               </div>
@@ -408,7 +417,7 @@ export default function StreetPage({ districtId, uniformTier = 1, active, level,
                   <li key={o.customerId}>
                     <button onClick={() => setSelected(o.customerId)}>
                       <span className="dot" style={{ background: colorOf(o.segmentId) }} />
-                      {o.name}・{o.drinkName}・{o.overall}
+                      {o.name}・{o.drinkName}{o.qty ? ` ×${o.qty}` : ''}・{o.overall}
                     </button>
                   </li>
                 ))}
@@ -424,7 +433,7 @@ export default function StreetPage({ districtId, uniformTier = 1, active, level,
               </h3>
               {sel.order ? (
                 <>
-                  <div>點了「{sel.order.drinkName}」${sel.order.price}</div>
+                  <div>點了「{sel.order.drinkName}」${sel.order.price}{sel.order.qty ? ` × ${sel.order.qty} 杯（幫整組買）` : ''}</div>
                   <div className="scores">
                     <div><b>{sel.order.taste}</b>口味</div>
                     <div><b>{sel.order.pairing}</b>搭配</div>
@@ -460,6 +469,13 @@ export default function StreetPage({ districtId, uniformTier = 1, active, level,
               <b>{school.label}</b>：{school.def.hint}
               {school.next && <div className="dim">{school.next.days} 天後進入{school.next.name}。</div>}
               <div className="dim">學生零用錢有限，定價太高價格分會掉得很快。</div>
+            </div>
+          )}
+          {factory && (
+            <div className="st-school">
+              <b>{factory.label}</b>：{factory.def.hint}
+              {factory.next && <div className="dim">{factory.next.days} 天後進入{factory.next.name}。</div>}
+              <div className="dim">定價公道、夠好喝（總評 6 以上）才有人幫整組買；口碑越高單越大。廠區悶熱，體感比外面高。</div>
             </div>
           )}
           {event && (
