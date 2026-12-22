@@ -21,7 +21,7 @@ import { daysLeft, endReason, type GameData } from './game/run'
 import { toSave } from './game/save'
 import { applyRepDelta, mergeMods, nextCleanliness, nextHeat, planCost, planEffects, type Plan } from './game/marketing'
 import { pay } from './game/finance'
-import { consumeBuffs, rollStock, unlockedSet, type ShopState } from './game/shop'
+import { consumeBuffs, equipmentTier, rollStock, unlockedSet, type ShopState } from './game/shop'
 import { checkLevelUp, nextFame, nextReputation, operatingMods } from './game/upgrade'
 import InterviewPage from './components/InterviewPage'
 import StaffPage from './components/StaffPage'
@@ -39,6 +39,7 @@ import type { Weather } from './data/weather'
 import { addSignatureCups, effectiveSignatureBonus, setSignature, type Signature } from './game/signature'
 import { applySeason } from './game/season'
 import { TREND_NAMES } from './data/trends'
+import { UiIcon } from './components/Art'
 import './App.css'
 import './components/Title.css'
 
@@ -326,9 +327,11 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
           營業
         </button>
         <button className={page === 'mixing' ? 'on' : ''} onClick={() => setPage('mixing')}>
+          <UiIcon id="mix" size={16} />
           調配
         </button>
         <button className={page === 'pricelist' ? 'on' : ''} onClick={() => setPage('pricelist')}>
+          <UiIcon id="price" size={16} />
           價目表（{drinks.length}）
         </button>
         <button className={page === 'book' ? 'on' : ''} onClick={() => setPage('book')}>
@@ -341,18 +344,22 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
           招聘（{hiredCount(staff)}）
         </button>
         <button className={page === 'staff' ? 'on' : ''} onClick={() => setPage('staff')}>
+          <UiIcon id="staff" size={16} />
           員工（{staff.length}）
         </button>
         <button className={page === 'shop' ? 'on' : ''} onClick={() => setPage('shop')}>
+          <UiIcon id="shop" size={16} />
           商店
         </button>
         <button className={page === 'backpack' ? 'on' : ''} onClick={() => setPage('backpack')}>
           背包
         </button>
         <button className={page === 'stats' ? 'on' : ''} onClick={() => setPage('stats')}>
+          <UiIcon id="report" size={16} />
           統計
         </button>
         <button className={page === 'achievements' ? 'on' : ''} onClick={() => setPage('achievements')}>
+          <UiIcon id="trophy" size={16} />
           成就榮譽（{achievementCounts(honors).done}）
         </button>
       </nav>
@@ -380,6 +387,7 @@ function Game({ initial, onExit }: { initial: GameData; onExit: () => void }) {
       <div hidden={page !== 'street'}>
         <StreetPage
           active={page === 'street'}
+          uniformTier={equipmentTier(shop, 'uniform')}
           level={level}
           month={month}
           onMonthChange={changeMonth}

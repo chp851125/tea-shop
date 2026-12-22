@@ -9,3 +9,7 @@
 .notice { display: flex; gap: 8px; align-items: center; padding: 6px 10px; background: #fff4d6; border: 1px solid #e8cf8a; border-radius: 6px; }
 .notice.trend { background: #ffe9e0; border-color: #eab29a; }
 .notice button { margin-left: auto; font-size: 12px; cursor: pointer; }
+
+.nav .ui-icon { vertical-align: -3px; margin-right: 4px; }
+.nav { flex-wrap: wrap; row-gap: 4px; }
+.nav button { white-space: nowrap; }

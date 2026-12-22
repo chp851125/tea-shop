@@ -3,6 +3,8 @@ import { CLEAN_BASE_DECAY, CLEAN_PER_VISITOR, MAINTENANCE, MARKETING, MAX_MARKET
 import type { Wallet } from '../game/finance'
 import type { EventView } from '../game/events'
 import { overuseStrength, planCost, toggleMaintenance, toggleMarketing, type Plan, type PlanResult } from '../game/marketing'
+import { MARKETING_ART } from '../art/paths'
+import { Art } from './Art'
 import './MarketingPage.css'
 
 const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`
@@ -67,6 +69,7 @@ export default function MarketingPage({ plan, onChange, cleanliness, wallet, loc
           return (
             <div key={m.id} className={`mk-card${on ? ' on' : ''}`}>
               <div className="mk-name">
+                {MARKETING_ART.has(m.id) && <Art path={`marketing/${m.id}`} className="mk-icon" />}
                 {m.name} <span className="mk-cost">{money(m.cost)}／日</span>
               </div>
               <div className="mk-line">✔ {m.effect}</div>

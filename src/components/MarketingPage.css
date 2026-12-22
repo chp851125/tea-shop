@@ -23,3 +23,5 @@
 .mk-event { padding: 8px 10px; border-radius: 6px; margin: 8px 0; font-size: 13px; background: #fff3d6; border: 1px solid #e6c46a; }
 .mk-event.good { background: #e7f5df; border-color: #9bcb86; }
 .mk-event.bad { background: #fbe9e5; border-color: #e3a79c; }
+
+.mk-icon { width: 40px; height: 40px; object-fit: contain; vertical-align: middle; margin-right: 6px; }

@@ -26,6 +26,7 @@ import { discoverClassic, tasteDrink, type RecipeBook, type TastingOutcome } fro
 import { nameError, suggestedPrice, type Drink } from '../game/drinks'
 import { NAME_MAX, PRICE_MAX, PRICE_MIN } from '../data/pricing'
 import TastingPanel from './TastingPanel'
+import { DrinkCup, IngredientIcon } from './Art'
 import './MixingPage.css'
 
 const CATEGORY_LABEL: Record<IngredientCategory, string> = {
@@ -201,7 +202,7 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
                   onMouseEnter={() => describe(t.id, t.name, `每杯成本 $${t.cost}`)}
                   onFocus={() => describe(t.id, t.name, `每杯成本 $${t.cost}`)}
                 >
-                  <Swatch color="#c58a3c" size={14} />
+                  <IngredientIcon id={t.id} size={22} fallback={<Swatch color="#c58a3c" size={14} />} />
                   {t.name}
                 </button>
               ))}
@@ -253,7 +254,7 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
                     onMouseEnter={() => describe(ing.id, ing.name, note)}
                     onFocus={() => describe(ing.id, ing.name, note)}
                   >
-                    <Swatch color={CATEGORY_COLOR[ing.category]} />
+                    <IngredientIcon id={ing.id} size={36} fallback={<Swatch color={CATEGORY_COLOR[ing.category]} />} />
                     <span className="card-name">{ing.name}</span>
                     <span className="card-tag">
                       {lock === 'level' ? `LV${ing.level}` : lock === 'shop' ? '未購' : lock === 'season' ? '休產' : peak ? '七折' : ing.alcohol ? '酒' : ''}
@@ -315,17 +316,19 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
         </main>
 
         <aside className="mixing-side">
-          <div className="cup" aria-label="杯子（佔位）">
-            <div className="cup-body">
-              {mix.ingredients.length === 0 && <span className="cup-empty">杯子（佔位）</span>}
-              {mix.ingredients.map((ri) => (
-                <div
-                  key={ri.id}
-                  className="cup-layer"
-                  style={{ background: CATEGORY_COLOR[INGREDIENT_BY_ID.get(ri.id)!.category] }}
-                />
-              ))}
-            </div>
+          <div className="cup" aria-label="杯子">
+            <DrinkCup
+              mix={mix}
+              width={150}
+              fallback={
+                <div className="cup-body">
+                  {mix.ingredients.length === 0 && <span className="cup-empty">杯子（佔位）</span>}
+                  {mix.ingredients.map((ri) => (
+                    <div key={ri.id} className="cup-layer" style={{ background: CATEGORY_COLOR[INGREDIENT_BY_ID.get(ri.id)!.category] }} />
+                  ))}
+                </div>
+              }
+            />
             <div className="cup-meta">
               {BASE_BY_ID.get(mix.baseTeaId)?.name}・{TEMP_LABEL[mix.temperature]}・{SUGAR_LABEL[mix.sugar]}
               {hasAlcohol({ baseTeaId: mix.baseTeaId, ingredients: mix.ingredients, sugar: mix.sugar }) && '・含酒'}
@@ -355,7 +358,7 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
               const ing = INGREDIENT_BY_ID.get(ri.id)!
               return (
                 <div key={ri.id} className="picked-row">
-                  <Swatch color={CATEGORY_COLOR[ing.category]} size={16} />
+                  <IngredientIcon id={ing.id} size={24} fallback={<Swatch color={CATEGORY_COLOR[ing.category]} size={16} />} />
                   <span className="picked-name">{ing.name}</span>
                   <span className="picked-cost">${ingredientCost(ing, ri.portion, month).toFixed(1)}</span>
                   <span className="portion">

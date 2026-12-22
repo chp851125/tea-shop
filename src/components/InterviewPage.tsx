@@ -16,6 +16,7 @@ import {
   type InterviewResult,
 } from '../game/interview'
 import ConfirmDialog from './ConfirmDialog'
+import { Art } from './Art'
 import './InterviewPage.css'
 
 interface Props {
@@ -51,9 +52,16 @@ function Head({ e, sub }: { e: Employee; sub: string }) {
   return (
     <div className="iv-head">
       {/* 立繪先用色塊佔位 */}
-      <div className="iv-portrait" style={{ background: colorOf(e.id) }}>
-        {e.name.slice(-1)}
-      </div>
+      <Art
+        path={`characters/${e.id}`}
+        alt={e.name}
+        className="iv-portrait"
+        fallback={
+          <div className="iv-portrait" style={{ background: colorOf(e.id) }}>
+            {e.name.slice(-1)}
+          </div>
+        }
+      />
       <div>
         <div className="iv-name">{e.name}</div>
         <div className="iv-sub">
