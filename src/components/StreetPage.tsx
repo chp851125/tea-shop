@@ -1,4 +1,5 @@
-import { useEffect, useReducer, useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
+import { artUrl } from '../art/paths'
 import { PASSERBY_LINGER_SEC } from '../data/business'
 import { GRACE_DAYS } from '../data/economy'
 import { dailyFees, graceLeft, type Wallet } from '../game/finance'
@@ -14,6 +15,7 @@ import { buildDayRecord, type DayRecord, type LevelProgress } from '../game/repo
 import { rollWeather } from '../game/weather'
 import type { HiredStaff } from '../game/interview'
 import type { PostId } from '../data/staff'
+import { Art, useArtOk } from './Art'
 import DailyReport from './DailyReport'
 import './StreetPage.css'
 
@@ -49,6 +51,30 @@ interface Reaction {
   born: number
 }
 
+/** 客人：有圖用圖（依客群 id），缺圖維持色塊圓點。 */
+function Cust({ segmentId, className, left, top, title, onClick, children }: { segmentId: string; className: string; left: number; top: number; title: string; onClick: () => void; children?: ReactNode }) {
+  const ok = useArtOk(`customers/${segmentId}`)
+  return (
+    <div className={`cust ${className}${ok ? ' art' : ''}`} style={ok ? { left: `${left}%`, top: `${top}%` } : { left: `${left}%`, top: `${top}%`, background: colorOf(segmentId) }} title={title} onClick={onClick}>
+      {ok && <Art path={`customers/${segmentId}`} className="cust-img" />}
+      {children}
+    </div>
+  )
+}
+
+/** 員工站位：有制服圖用制服圖（依制服階數），缺圖維持色塊。 */
+function StaffSprite({ x, color, tier }: { x: number; color: string; tier: number }) {
+  const path = `uniforms/${Math.min(5, Math.max(1, tier))}`
+  const ok = useArtOk(path)
+  return ok ? (
+    <div className="sc-staff art" style={{ left: `${x}%`, top: '48%' }}>
+      <Art path={path} className="sc-staffimg" />
+    </div>
+  ) : (
+    <div className="sc-staff" style={{ left: `${x}%`, top: '48%', background: color }} />
+  )
+}
+
 export type Phase = 'before' | 'open' | 'closed'
 
 /** 日期、天氣與熟客：由 App 持有（存檔要用），營業頁只負責推進。 */
@@ -60,6 +86,8 @@ export interface World {
 }
 
 interface Props {
+  /** 制服階數（員工站位的外觀） */
+  uniformTier?: number
   /** 目前是否在營業畫面；其他頁面（調配、價目、配方冊、之後的商店）一律暫停 */
   active: boolean
   level: number
@@ -101,7 +129,7 @@ interface Props {
   onDayFinished: (orders: readonly Order[], record: Omit<DayRecord, 'dayIndex' | 'monthIndex'>) => void
 }
 
-export default function StreetPage({ active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, modifiers, trend, cleanliness, promoCost, staff, crewNames, staffWarnings, onShopOpen, world, onWorld, onNewDay, event, onPhase, ended, onShowEnd, onDayFinished }: Props) {
+export default function StreetPage({ uniformTier = 1, active, level, month, onMonthChange, drinks, fame, reputation, history, progress, wallet, modifiers, trend, cleanliness, promoCost, staff, crewNames, staffWarnings, onShopOpen, world, onWorld, onNewDay, event, onPhase, ended, onShowEnd, onDayFinished }: Props) {
   const [phase, setPhase] = useState<Phase>('before')
   const [userSpeed, setUserSpeed] = useState<Speed>('normal')
   const { date, weather, regulars, nextRegularId } = world
@@ -212,6 +240,7 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
   const s = dayRef.current
   const nowF = s ? s.now + carryRef.current : 0
   const hour = s ? hourOf(Math.min(s.now, s.endSec - 1)) : 10
+  const bgOk = useArtOk('backgrounds/residential')
   const night = phase === 'open' && isNight(month, hour)
   const profitSoFar = s ? s.orders.reduce((a, o) => a + o.price - o.cost, 0) : 0
   const cash = wallet.cash + (phase === 'open' ? profitSoFar : 0)
@@ -255,16 +284,17 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
       </div>
 
       <div className="st-main">
-        <div className={`scene${night ? ' night' : ''}`}>
+        <div className={`scene${night ? ' night' : ''}${bgOk ? ' art' : ''}`} style={bgOk ? { backgroundImage: `url(${artUrl('backgrounds/residential')})` } : undefined}>
           <div className="sc-ground" />
           <div className="sc-walk" />
           <div className="sc-road" />
           <div className="sc-roof"><span>本店</span></div>
           <div className="sc-shop" />
+          <Art path={`shops/${Math.min(5, Math.max(1, level))}`} className="sc-shopimg" />
           <div className="sc-counter" />
           {STAFF.map((st) => (
             <div key={st.label}>
-              <div className="sc-staff" style={{ left: `${st.x}%`, top: '48%', background: st.color }} />
+              <StaffSprite x={st.x} color={st.color} tier={uniformTier} />
               <div className="sc-label sc-tag" style={{ left: `${st.x}%`, top: '62%', transform: 'translateX(-50%)' }}>
                 {st.label}
                 <br />
@@ -281,27 +311,23 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
                 const x = 2 + clamp01((nowF - c.arrivedAt) / PASSERBY_LINGER_SEC) * 62
                 const y = WALK_LANES[c.id % WALK_LANES.length]
                 return (
-                  <div
-                    key={c.id}
-                    className="cust passer"
-                    style={{ left: `${x}%`, top: `${y}%`, background: colorOf(c.segmentId) }}
-                    title={`${c.name}：點擊招攬`}
-                    onClick={() => doRecruit(c.id, x, y)}
-                  />
+                  <Cust key={c.id} segmentId={c.segmentId} className="passer" left={x} top={y} title={`${c.name}：點擊招攬`} onClick={() => doRecruit(c.id, x, y)} />
                 )
               })}
               {s.queue.slice(0, 16).map((c, i) => {
                 const wait = clamp01((nowF - c.arrivedAt) / c.patience)
                 return (
-                  <div
+                  <Cust
                     key={c.id}
-                    className={`cust q${selected === c.id ? ' sel' : ''}`}
-                    style={{ left: `${queueX(i, s.queue.length)}%`, top: `${QUEUE_Y}%`, background: colorOf(c.segmentId) }}
+                    segmentId={c.segmentId}
+                    className={`q${selected === c.id ? ' sel' : ''}`}
+                    left={queueX(i, s.queue.length)}
+                    top={QUEUE_Y}
                     title={`${c.name}${c.source === 'regular' ? '（熟客）' : ''}｜耐心 ${Math.round((1 - wait) * 100)}%`}
                     onClick={() => setSelected(c.id)}
                   >
                     <span className="face">{wait < 0.5 ? '🙂' : wait < 0.8 ? '😐' : '😟'}</span>
-                  </div>
+                  </Cust>
                 )
               })}
               {s.queue.length > 16 && (
@@ -311,14 +337,16 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
               )}
               {s.serving && (
                 <>
-                  <div
-                    className={`cust q${selected === s.serving.customer.id ? ' sel' : ''}`}
-                    style={{ left: `${COUNTER_X}%`, top: `${QUEUE_Y}%`, background: colorOf(s.serving.customer.segmentId) }}
+                  <Cust
+                    segmentId={s.serving.customer.segmentId}
+                    className={`q${selected === s.serving.customer.id ? ' sel' : ''}`}
+                    left={COUNTER_X}
+                    top={QUEUE_Y}
                     title={`${s.serving.customer.name}（點擊看評分）`}
                     onClick={() => setSelected(s.serving!.customer.id)}
                   >
                     <span className="face">{s.serving.bought ? '😀' : '🤔'}</span>
-                  </div>
+                  </Cust>
                   <div className="serving-bar" style={{ left: `${COUNTER_X}%`, top: `${QUEUE_Y}%` }}>
                     <i style={{ width: `${clamp01((nowF - s.serving.startedAt) / (s.serving.until - s.serving.startedAt)) * 100}%` }} />
                   </div>
@@ -327,16 +355,18 @@ export default function StreetPage({ active, level, month, onMonthChange, drinks
               {exits.map((o) => {
                 const p = clamp01((nowF - (o.at + s.serviceSec)) / EXIT_SEC)
                 return (
-                  <div
+                  <Cust
                     key={o.customerId}
-                    className={`cust exit${selected === o.customerId ? ' sel' : ''}`}
-                    style={{ left: `${COUNTER_X - 4 - p * 28}%`, top: `${QUEUE_Y + 14 + (o.customerId % 3) * 3}%`, background: colorOf(o.segmentId) }}
+                    segmentId={o.segmentId}
+                    className={`exit${selected === o.customerId ? ' sel' : ''}`}
+                    left={COUNTER_X - 4 - p * 28}
+                    top={QUEUE_Y + 14 + (o.customerId % 3) * 3}
                     title={`${o.name} ${o.overall} 分（點擊看評語）`}
                     onClick={() => setSelected(o.customerId)}
                   >
                     <span className="face">{o.overall >= 7 ? '😋' : o.overall >= 5 ? '🙂' : '😒'}</span>
                     <span className="cup" />
-                  </div>
+                  </Cust>
                 )
               })}
             </>

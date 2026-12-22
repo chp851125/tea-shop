@@ -3,6 +3,7 @@ import { FATIGUE_MAX, POSTS, POST_NAMES, POST_STATS, STAFF_MAX_LEVEL, type PostI
 import { isStarter, totalStaffWage, type HiredStaff } from '../game/interview'
 import type { ShopState } from '../game/shop'
 import { assignPost, crewMods, efficiency, effectiveStats, expToNext, nameOf, onDuty, planDuty, profileOf, setOff, slotsFor, staffBuffs, staffWarnings, statusOf } from '../game/staff'
+import { Art } from './Art'
 import './StaffPage.css'
 
 interface Props {
@@ -78,9 +79,16 @@ export default function StaffPage({ staff, level, shop, locked, onChange }: Prop
           return (
             <div key={m.id} className={`sf-card ${st}`}>
               <div className="sf-head">
-                <div className="sf-portrait" style={{ background: colorOf(m.id) }}>
-                  {p.name.slice(-1)}
-                </div>
+                <Art
+                  path={`characters/${m.id}`}
+                  alt={p.name}
+                  className="sf-portrait"
+                  fallback={
+                    <div className="sf-portrait" style={{ background: colorOf(m.id) }}>
+                      {p.name.slice(-1)}
+                    </div>
+                  }
+                />
                 <div>
                   <div className="sf-name">
                     {p.name}

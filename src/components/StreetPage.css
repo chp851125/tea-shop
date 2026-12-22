@@ -56,3 +56,21 @@
 .st-event { text-align: left; margin: 8px 0; padding: 8px 10px; border-radius: 6px; font-size: 13px; background: #fff3d6; border: 1px solid #e6c46a; }
 .st-event.good { background: #e7f5df; border-color: #9bcb86; }
 .st-event.bad { background: #fbe9e5; border-color: #e3a79c; }
+
+/* 美術圖：背景當底圖，原本的功能版面（隊伍、櫃檯）疊在上面，色帶改半透明 */
+.scene.art { background-size: cover; background-position: center; }
+.scene.art .sc-ground, .scene.art .sc-walk, .scene.art .sc-road { display: none; }
+.scene.art .sc-shop { background: rgba(255, 248, 230, 0.35); border-left-color: rgba(168, 121, 74, 0.6); }
+.scene.art .sc-roof { background: rgba(181, 80, 60, 0.85); }
+.sc-shopimg { position: absolute; left: 68%; width: 32%; bottom: 14%; max-height: 74%; object-fit: contain; object-position: bottom; pointer-events: none; }
+.sc-staff.art { background: none; opacity: 1; width: 8%; height: 30%; z-index: 3; }
+.sc-staffimg { width: 100%; height: 100%; object-fit: contain; object-position: bottom; pointer-events: none; }
+.cust.art { width: 34px; height: 52px; margin: -46px 0 0 -17px; border: 0; border-radius: 0; background: none; }
+.cust.art .cust-img { width: 100%; height: 100%; object-fit: contain; object-position: bottom; pointer-events: none; }
+.cust.art .face { top: -12px; }
+.cust.art.passer { box-shadow: none; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 4px #d98c3f); animation: none; }
+.cust.art.sel { box-shadow: none; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 4px #2f7d3b); }
+.cust.art .cup { right: -6px; bottom: 2px; }
+.serving-bar { z-index: 4; }
+.scene.art .sc-tag, .scene.art .sc-label { background: rgba(255, 255, 255, 0.78); border-radius: 4px; padding: 0 4px; z-index: 5; }
+.scene.art .sc-counter { opacity: 0.55; }

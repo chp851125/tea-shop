@@ -25,3 +25,5 @@
 .iv-card button:disabled { background: #cfc5b8; cursor: not-allowed; }
 .iv-actions { display: flex; gap: 6px; }
 .iv-actions button { flex: 1; text-align: center; }
+
+img.iv-portrait { width: 64px; height: 64px; object-fit: cover; object-position: center 25%; background: #f4ead8; }

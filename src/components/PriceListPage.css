@@ -26,3 +26,5 @@ button.danger { color: #fff; background: #c0503f; border-color: #c0503f; }
 .dialog h3 { margin: 0 0 8px; }
 .dialog p { margin: 0 0 14px; line-height: 1.6; font-size: 14px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 6px; }
+
+.pl-cup { float: left; margin-right: 8px; }

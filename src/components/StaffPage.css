@@ -34,3 +34,5 @@
 .sf-actions select, .sf-actions button { padding: 5px 8px; border-radius: 6px; border: 1px solid #d9cfc2; background: #fff; }
 .sf-actions button { flex: 1; border: 0; background: #d98c3f; color: #fff; cursor: pointer; }
 .sf-actions button:disabled { background: #cfc5b8; cursor: not-allowed; }
+
+img.sf-portrait { width: 56px; height: 56px; object-fit: cover; object-position: center 25%; background: #f4ead8; }

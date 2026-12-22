@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DrinkCup } from './Art'
 import { BASE_TEAS, INGREDIENTS, METHODS } from '../data/ingredients'
 import { DRINK_CATEGORIES, NAME_MAX, PRICE_MAX, PRICE_MIN } from '../data/pricing'
 import {
@@ -145,6 +146,7 @@ export default function PriceListPage({ drinks, level, month, onRename, onPrice,
               return (
                 <tr key={d.id} className={on ? 'on' : ''}>
                   <td>
+                    <span className="pl-cup"><DrinkCup mix={d.mix} width={40} /></span>
                     <NameField key={d.name} drink={d} drinks={drinks} onRename={onRename} />
                     {signature?.drinkId === d.id && <span className="pl-on">⭐ 招牌 </span>}
                     {trend && drinkCategory(d.mix) === trend && <span className="pl-on">🔥 流行中</span>}

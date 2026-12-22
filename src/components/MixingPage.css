@@ -63,3 +63,11 @@
 .save-price input { width: 80px; }
 .save-ok { margin: 0; color: #2f7d3b; font-size: 13px; }
 .save-err { margin: 0; color: #b0392b; font-size: 13px; }
+
+/* 美術圖：材料圖示、飲料疊圖 */
+.ing-icon { object-fit: contain; flex: none; }
+.drink-cup { position: relative; }
+.drink-cup .dc-cup { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.drink-cup .dc-liquid { position: absolute; inset: 0; mix-blend-mode: multiply; opacity: 0.85; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; }
+.drink-cup .dc-foam { position: absolute; left: 22%; width: 56%; height: 8%; border-radius: 50%; background: #fff8ea; box-shadow: 0 1px 0 #d8c9ae; }
+.drink-cup .dc-topping { position: absolute; left: 24%; width: 52%; height: auto; object-fit: contain; }

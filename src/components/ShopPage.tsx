@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { ITEM_ART, equipmentArtPath } from '../art/paths'
+import { Art } from './Art'
 import { CUSTOMER_SEGMENTS } from '../data/customers'
 import { EQUIPMENT, ITEM_CATEGORY_LABEL, SHOP_ITEMS, SURVEY_COST, SURVEY_REVEAL_COUNT } from '../data/economy'
 import { inSeason } from '../game/mixing'
@@ -89,7 +91,10 @@ export default function ShopPage({ wallet, shop, level, month, onChange }: Props
                 const off = ing && !inSeason(ing, month)
                 return (
                   <div key={g.key} className="shop-card">
-                    <div className="shop-name">{g.name}</div>
+                    <div className="shop-name">
+                      {(g.kind === 'ingredient' || g.kind === 'baseTea') && <Art path={`ingredients/${g.id}`} className="shop-icon" />}
+                      {g.name}
+                    </div>
                     <div className="shop-sub">
                       {KIND_LABEL[g.kind]}・LV{g.level}
                       {g.seasonMonths && `・限 ${g.seasonMonths.join('、')} 月`}
@@ -115,7 +120,10 @@ export default function ShopPage({ wallet, shop, level, month, onChange }: Props
             <div className="shop-grid">
               {items.map((it) => (
                 <div key={it.id} className="shop-card">
-                  <div className="shop-name">{it.name}</div>
+                  <div className="shop-name">
+                    {ITEM_ART[it.id] && <Art path={`items/${ITEM_ART[it.id]}`} className="shop-icon" />}
+                    {it.name}
+                  </div>
                   <div className="shop-sub">
                     {ITEM_CATEGORY_LABEL[it.category]}・LV{it.level}・持有 {shop.items[it.id] ?? 0}
                     {it.maxOwned !== undefined && `／上限 ${it.maxOwned}`}
@@ -150,6 +158,7 @@ export default function ShopPage({ wallet, shop, level, month, onChange }: Props
               return (
                 <div key={def.id} className="shop-card">
                   <div className="shop-name">
+                    <Art path={equipmentArtPath(def.id, tier)} className="shop-icon big" />
                     {def.name}　第 {tier} / {def.tiers.length} 階
                   </div>
                   <div className="shop-desc">{def.effect}</div>
