@@ -61,7 +61,7 @@ describe('素材上架', () => {
   })
 
   it('候選不足 5 樣時全部列出', () => {
-    const lv1 = ALL_GOODS.filter((g) => g.level <= 1).map((g) => g.key)
+    const lv1 = ALL_GOODS.filter((g) => g.level <= 1 && !g.district).map((g) => g.key)
     const owned = lv1.slice(0, lv1.length - 3)
     const st = rollStock(9, 1, owned, seeded(1))
     expect(st.goods.sort()).toEqual(lv1.slice(lv1.length - 3).sort())
@@ -210,7 +210,7 @@ describe('付費市調', () => {
     expect(runSurvey(newWallet(1000), shop, 'nobody', seeded(1)).ok).toBe(false)
   })
   it('住宅區的客群都有權重', () => {
-    expect(districtSegments('residential').length).toBe(CUSTOMER_SEGMENTS.length)
+    expect(districtSegments('residential').length).toBe(CUSTOMER_SEGMENTS.filter((s) => !s.district).length)
   })
 })
 

@@ -106,6 +106,11 @@ export const SPECIFIC_COMBOS: readonly PairRule[] = [
   combo('rose', 'lychee', GREAT),
   combo('caramel', 'pudding', GREAT),
   combo('longan', 'ginger', GREAT),
+  // 文教區限定材料
+  combo('marble_soda', 'lemon', GREAT),
+  combo('popping_candy', 'watermelon', GREAT),
+  combo('marble_soda', 'fresh_milk', BAD),
+  combo('popping_candy', 'coffee', BAD),
   // 地雷
   combo('lemon', 'fresh_milk', BAD),
   combo('passion_fruit', 'fresh_milk', BAD),

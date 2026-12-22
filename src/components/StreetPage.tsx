@@ -5,10 +5,13 @@ import { GRACE_DAYS } from '../data/economy'
 import { dailyFees, graceLeft, type Wallet } from '../game/finance'
 import { CUSTOMER_SEGMENTS } from '../data/customers'
 import { WEATHER_NAMES, type Weather } from '../data/weather'
-import { nextDate, weekdayName } from '../game/calendar'
+import { nextDate, weekdayName, type GameDate } from '../game/calendar'
+import { DISTRICTS } from '../data/districts'
+import { DAY_TYPES } from '../data/school'
+import { dayLabel, dayTypeOf, upcomingPeriod } from '../game/school'
 import { effectiveSpeed, formatClock, hourOf, isNight, stepsFor, type Speed } from '../game/clock'
 import type { EventedMods, EventView } from '../game/events'
-import { finishDay, recruit, startDay, tick, type DayState, type Order, type Regular } from '../game/day'
+import { finishDay, recruit, rushNow, startDay, tick, type DayState, type Order, type Regular } from '../game/day'
 import type { DistrictId } from '../data/districts'
 import type { Drink, DrinkCategory } from '../game/drinks'
 import { buildMenu } from '../game/order'
@@ -113,7 +116,7 @@ interface Props {
   onShopOpen: (promoCost: number) => void
   world: World
   /** 換日時抽事件；可能改天氣（颱風），回傳最後的天氣 */
-  onNewDay: (month: number, weather: Weather) => Weather
+  onNewDay: (date: GameDate, weather: Weather) => Weather
   /** 開店前的事件徵兆 */
   event: EventView | null
   onWorld: (patch: Partial<World>) => void
@@ -207,7 +210,7 @@ export default function StreetPage({ districtId, uniformTier = 1, active, level,
 
   const openShop = () => {
     const s = startDay(
-      { districtId, month, weather, level, fame, reputation, drinks, regulars, nextRegularId, trend, ...modifiers },
+      { districtId, month, day: date.day, weekday: date.weekday, weather, level, fame, reputation, drinks, regulars, nextRegularId, trend, ...modifiers },
       Math.random,
     )
     promoPaidRef.current = promoCost
@@ -223,7 +226,7 @@ export default function StreetPage({ districtId, uniformTier = 1, active, level,
   const nextDay = () => {
     const d = nextDate({ month, day: date.day, weekday: date.weekday })
     if (d.month !== month) onMonthChange(d.month)
-    const w = onNewDay(d.month, rollWeather(d.month, Math.random))
+    const w = onNewDay(d, rollWeather(d.month, Math.random))
     onWorld({ date: { day: d.day, weekday: d.weekday }, weather: w })
     dayRef.current = null
     setSelected(null)
@@ -239,6 +242,8 @@ export default function StreetPage({ districtId, uniformTier = 1, active, level,
   }
 
   // ---------- 繪製用的衍生資料 ----------
+  const today = { month, day: date.day, weekday: date.weekday }
+  const school = DISTRICTS[districtId].schoolCalendar ? { def: DAY_TYPES[dayTypeOf(today)], label: dayLabel(today), next: upcomingPeriod(today) } : null
   const s = dayRef.current
   const nowF = s ? s.now + carryRef.current : 0
   const hour = s ? hourOf(Math.min(s.now, s.endSec - 1)) : 10
@@ -275,6 +280,7 @@ export default function StreetPage({ districtId, uniformTier = 1, active, level,
         <span>口碑 <b>{reputation}</b></span>
         <span>知名度 <b>{fame}</b></span>
         <span>清潔度 <b>{Math.round(cleanliness)}</b></span>
+        {school && <span className="st-daytype">{school.label}</span>}
         <span className="dim">LV{level}</span>
         {night && <span className="st-night">🌙 夜晚</span>}
         <span className="st-speed">
@@ -304,6 +310,9 @@ export default function StreetPage({ districtId, uniformTier = 1, active, level,
               </div>
             </div>
           ))}
+          {/* 文教區街景佔位：背景圖缺圖時畫一個校門色塊 */}
+          {school && !bgOk && <div className="sc-gate"><span>校門（佔位）</span></div>}
+          {school && s && phase === 'open' && rushNow(s, hour) && <div className="sc-rush">🔔 放學了！</div>}
           <div className="sc-tag" style={{ left: '2%', top: '20%' }}>人行道（點路人招攬）</div>
 
           {s && phase === 'open' && (
@@ -446,6 +455,13 @@ export default function StreetPage({ districtId, uniformTier = 1, active, level,
             今日預報：{WEATHER_ICON[weather]} {WEATHER_NAMES[weather]}｜目前可賣 {menu.length} 杯
             {menu.length === 0 && <span className="st-warn">（請先到「調配」存入飲料，並在「價目表」上架）</span>}
           </div>
+          {school && (
+            <div className="st-school">
+              <b>{school.label}</b>：{school.def.hint}
+              {school.next && <div className="dim">{school.next.days} 天後進入{school.next.name}。</div>}
+              <div className="dim">學生零用錢有限，定價太高價格分會掉得很快。</div>
+            </div>
+          )}
           {event && (
             <div className={`st-event ${event.kind}`}>
               <b>

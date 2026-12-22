@@ -1,5 +1,6 @@
 // 地區資料：路人流量、時段分布、客群權重。租金在 economy.ts、對手店在 honors.ts。
-// 文教、商業、工業區目前是簡易版（數值皆為草案）；專屬規則與限定材料之後再加。
+// 商業、工業區目前是簡易版（數值皆為草案）；專屬規則與限定材料之後再加。
+// 文教區的校曆、各日型人流與零用錢在 school.ts。
 
 export type DistrictId = 'residential' | 'school' | 'business' | 'industrial'
 
@@ -28,6 +29,10 @@ export interface District {
   segmentHourBoosts: Readonly<Record<string, readonly HourBoost[]>>
   /** 是否有熟客機制 */
   hasRegulars: boolean
+  /** 有校曆：人流依上課日／考試週／假日／寒暑假改變（hourMult 會被日型覆蓋），學生有零用錢上限 */
+  schoolCalendar?: boolean
+  /** 整區的價格敏感度倍率（沒寫為 1） */
+  priceSensitivity?: number
 }
 
 export const DISTRICTS: Readonly<Record<DistrictId, District>> = {
@@ -62,13 +67,23 @@ export const DISTRICTS: Readonly<Record<DistrictId, District>> = {
     id: 'school',
     name: '文教區',
     icon: '🏫',
-    blurb: '學生多、偏愛甜的，放學時間人潮爆量。',
-    passersPerMinute: 0.09,
+    blurb: '學生多、零用錢有限；放學爆量又結伴來，考試週和寒暑假整條街都不一樣。',
+    passersPerMinute: 0.1,
+    schoolCalendar: true,
+    priceSensitivity: 1.15,
     hourMult: { 10: 0.4, 11: 0.6, 12: 1.6, 13: 0.8, 14: 0.5, 15: 0.9, 16: 2.0, 17: 2.0, 18: 1.4, 19: 0.9, 20: 0.6, 21: 0.3 },
-    segmentWeights: { kid: 8, high_schooler: 12, college_student: 9, ant_man: 3, food_blogger: 2, engineer: 2, office_worker: 2, housewife: 3, delivery_rider: 2, dieter: 2 },
+    segmentWeights: {
+      kid: 7, high_schooler: 9, college_student: 7, exam_student: 5, varsity_player: 5, dance_club: 5, esports_kid: 5, teacher: 3, pickup_dad: 3,
+      ant_man: 2, food_blogger: 1, office_worker: 1, housewife: 3, delivery_rider: 1,
+    },
     segmentHourBoosts: {
       kid: [{ from: 15, to: 18, mult: 2 }],
       high_schooler: [{ from: 16, to: 20, mult: 2 }],
+      varsity_player: [{ from: 17, to: 20, mult: 2 }],
+      dance_club: [{ from: 17, to: 21, mult: 1.8 }],
+      esports_kid: [{ from: 16, to: 22, mult: 1.6 }],
+      teacher: [{ from: 12, to: 14, mult: 2.5 }],
+      pickup_dad: [{ from: 16, to: 18, mult: 2.5 }],
       office_worker: [{ from: 18, to: 22, mult: 2 }],
       delivery_rider: [{ from: 11, to: 14, mult: 1.8 }],
     },

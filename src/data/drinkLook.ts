@@ -56,6 +56,8 @@ export const INGREDIENT_LIQUID: Readonly<Record<string, string>> = {
   caramel: '#b8702a',
   brown_sugar: '#7a4a28',
   carrot: '#f08a2a',
+  marble_soda: '#8fd6ee',
+  popping_candy: '#f08ac0',
   tomato: '#e8502f',
 }
 

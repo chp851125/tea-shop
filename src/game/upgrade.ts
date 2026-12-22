@@ -2,6 +2,8 @@ import { START_FAME } from '../data/business'
 import { EQUIPMENT } from '../data/economy'
 import { BASE_TEAS, INGREDIENTS, METHODS } from '../data/ingredients'
 import { MAX_LEVEL } from '../data/levels'
+import { START_DISTRICT, type DistrictId } from '../data/districts'
+import { inDistrict } from './mixing'
 import {
   EQUIPMENT_EFFECTS,
   FAME_DECAY_RATE,
@@ -56,11 +58,11 @@ export interface UnlockGroup {
 }
 
 /** 升到某等級會解鎖的內容（茶底、材料、作法、調配與上架上限、設備階數、員工名額）。 */
-export function levelUnlocks(level: number): UnlockGroup[] {
+export function levelUnlocks(level: number, districtId: DistrictId = START_DISTRICT): UnlockGroup[] {
   const groups: UnlockGroup[] = []
   const add = (label: string, items: string[]) => items.length > 0 && groups.push({ label, items })
   add('茶底（到商店購買）', BASE_TEAS.filter((t) => t.level === level).map((t) => t.name))
-  add('材料（到商店購買）', INGREDIENTS.filter((i) => i.level === level).map((i) => i.name))
+  add('材料（到商店購買）', INGREDIENTS.filter((i) => i.level === level && inDistrict(i, districtId)).map((i) => i.name))
   add('作法（到商店購買）', METHODS.filter((m) => m.level === level).map((m) => m.name))
   const limits: string[] = []
   if (maxIngredients(level) > maxIngredients(Math.max(1, level - 1))) limits.push(`每杯最多 ${maxIngredients(level)} 樣材料`)

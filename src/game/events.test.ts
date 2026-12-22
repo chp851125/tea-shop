@@ -19,8 +19,8 @@ const rc = (o: object = {}) => ({ day: 10, level: 1, cleanliness: 50, maintenanc
 
 describe('事件資料', () => {
   it('共 20 種、id 不重複、機率與冷卻合理', () => {
-    expect(EVENTS).toHaveLength(20)
-    expect(new Set(EVENTS.map((e) => e.id)).size).toBe(20)
+    expect(EVENTS.filter((e) => !e.condition?.districts)).toHaveLength(20)
+    expect(new Set(EVENTS.map((e) => e.id)).size).toBe(EVENTS.length)
     for (const e of EVENTS) {
       expect(e.chance).toBeGreaterThan(0)
       expect(e.chance).toBeLessThan(0.2)

@@ -1,5 +1,6 @@
 import { BASE_TEAS, INGREDIENTS, METHODS } from '../data/ingredients'
 import { MAX_INGREDIENTS_BY_LEVEL } from '../data/recipes'
+import type { DistrictId } from '../data/districts'
 import { PORTION_MULTIPLIER, type Portion, type SugarLevel } from '../data/scoring'
 import type { BaseTea, Ingredient, IngredientCategory, Method } from '../data/types'
 import type { Recipe, RecipeIngredient } from './scoring'
@@ -79,6 +80,11 @@ export function ingredientLock(
   if (!isUnlocked('ingredient', ing.id, ing.unlockCost, unlocked)) return 'shop'
   if (!inSeason(ing, month)) return 'season'
   return undefined
+}
+
+/** 這樣材料在這一區是否存在（地區限定材料只在該區出現）。 */
+export function inDistrict(i: Ingredient, districtId: DistrictId): boolean {
+  return i.district === undefined || i.district === districtId
 }
 
 /** 依分類列出材料（含不可用者，由畫面決定如何顯示）。category 為 undefined 代表全部。 */

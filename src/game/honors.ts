@@ -96,6 +96,30 @@ export interface HonorState {
   settledMonth: number
   /** 換區前累計賣出的杯數與營業額（換區後歷史紀錄重來，成就仍接著算；沒換過區沒有這欄） */
   carried?: { cups: number; revenue: number }
+  /** 文教區累計（成就用）：放學時段單日最多杯、考試週杯數、寒暑假營業額、銅板價單日最多杯 */
+  school?: SchoolStats
+}
+
+export interface SchoolStats {
+  rushBest: number
+  examCups: number
+  vacationRevenue: number
+  coinBest: number
+}
+
+/** 銅板價：當天平均每杯售價不超過這個數 */
+export const COIN_PRICE = 45
+
+const NO_SCHOOL: SchoolStats = { rushBest: 0, examCups: 0, vacationRevenue: 0, coinBest: 0 }
+
+function addSchoolDay(prev: SchoolStats, r: DayRecord): SchoolStats {
+  const coin = r.cups > 0 && r.revenue / r.cups <= COIN_PRICE ? r.cups : 0
+  return {
+    rushBest: Math.max(prev.rushBest, r.rushCups ?? 0),
+    examCups: prev.examCups + (r.dayType === 'exam' ? r.cups : 0),
+    vacationRevenue: prev.vacationRevenue + (r.dayType === 'vacation' ? r.revenue : 0),
+    coinBest: Math.max(prev.coinBest, coin),
+  }
 }
 
 export function newHonors(): HonorState {
@@ -129,8 +153,9 @@ const round1 = (v: number) => Math.round(v * 10) / 10
 /** 對手店某個遊戲月的表現。 */
 export function rivalMonth(districtId: DistrictId, monthIndex: number, month: number): MonthStat {
   const r = RIVALS[districtId]
+  const season = r.monthMult?.[month] ?? 1
   const base = Math.min(r.maxRevenue, r.baseRevenue * Math.pow(1 + r.growth, monthIndex - 1))
-  const revenue = Math.round((base * (MONTH_TRAFFIC[month] ?? 1) * (1 + r.noise * wobble(`${districtId}:rev:${monthIndex}`))) / 100) * 100
+  const revenue = Math.round((base * (MONTH_TRAFFIC[month] ?? 1) * season * (1 + r.noise * wobble(`${districtId}:rev:${monthIndex}`))) / 100) * 100
   const avg = round1(Math.min(r.maxScore, r.baseScore + r.scoreGrowth * (monthIndex - 1)) + 0.3 * wobble(`${districtId}:avg:${monthIndex}`))
   return { revenue, cups: Math.round(revenue / r.avgPrice), avg }
 }
@@ -357,6 +382,8 @@ export function settleDay(prev: HonorState, c: DayContext): DaySettle {
   const notes: string[] = []
   let reward = NO_REWARD
 
+  if (c.districtId === 'school' && last.dayType) h = { ...h, school: addSchoolDay(h.school ?? NO_SCHOOL, last) }
+
   // 撐過的重大事件
   if (c.majorHit && !h.majorKinds.includes(c.majorHit)) h = { ...h, majorKinds: unique(h.majorKinds, c.majorHit) }
 
@@ -474,6 +501,7 @@ export interface Snapshot {
   cleared: ReadonlySet<string>
   /** 拿過月排行第一的地區 */
   firstIn: ReadonlySet<string>
+  school: SchoolStats
 }
 
 export function snapshotOf(h: HonorState, c: Pick<DayContext, 'districtId' | 'cleared' | 'history' | 'staff' | 'level' | 'fame' | 'reputation' | 'bookSize'>): Snapshot {
@@ -492,6 +520,7 @@ export function snapshotOf(h: HonorState, c: Pick<DayContext, 'districtId' | 'cl
     majorKinds: h.majorKinds,
     contestWins: new Set(h.results.filter((r) => r.kind === 'contest' && r.won).map((r) => r.id)),
     bestShopWins: h.results.filter((r) => r.id === 'bestShop' && r.won).length,
+    school: h.school ?? NO_SCHOOL,
     cleared: new Set([...(c.cleared ?? []), ...(c.level >= MAX_LEVEL ? [c.districtId] : [])]),
     firstIn: new Set(h.boards.filter((b) => b.rank === 1).map((b) => b.district ?? START_DISTRICT)),
   }
@@ -512,6 +541,7 @@ export function ruleProgress(rule: AchieveRule, s: Snapshot): { cur: number; tar
     case 'staffMax': return { cur: s.staffMax, target: rule.count }
     case 'zeroComplaint': return { cur: s.zeroMonths, target: rule.count }
     case 'majorKinds': return { cur: s.majorKinds.length, target: rule.count }
+    case 'schoolStat': return { cur: s.school[rule.key], target: rule.count }
     default: return null
   }
 }

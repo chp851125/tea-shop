@@ -18,6 +18,7 @@ export type AchieveRule =
   | { type: 'bestShopWin' }
   | { type: 'districtMaster'; district: string }
   | { type: 'grandContest' }
+  | { type: 'schoolStat'; key: 'rushBest' | 'examCups' | 'vacationRevenue' | 'coinBest'; count: number }
 
 export interface AchievementDef {
   id: string
@@ -31,7 +32,7 @@ export interface AchievementDef {
   locked?: string
 }
 
-export const ACHIEVEMENT_GROUPS = ['比賽', '月排行', '飲料', '營業', '名聲', '員工', '經營', '地區與大賽'] as const
+export const ACHIEVEMENT_GROUPS = ['比賽', '月排行', '飲料', '營業', '名聲', '員工', '經營', '文教區', '地區與大賽'] as const
 
 const LOCKED_GRAND = '尚未開放：飲料大賽還沒推出'
 
@@ -79,6 +80,11 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'major_1', group: '經營', name: '撐過風浪', icon: '⛈️', desc: '撐過一次重大事件（停電、颱風、稽查、火災、偷竊、設備故障、食安新聞、被挖角）', rule: { type: 'majorKinds', count: 1 } },
   { id: 'major_5', group: '經營', name: '身經百戰', icon: '🛡️', desc: '撐過 5 種不同的重大事件', rule: { type: 'majorKinds', count: 5 } },
   { id: 'major_fire', group: '經營', name: '浴火重生', icon: '🔥', desc: '撐過火災', rule: { type: 'majorKind', id: 'fire' } },
+  // ---- 文教區 ----
+  { id: 'school_rush', group: '文教區', name: '放學鐘聲一響', icon: '🔔', desc: '文教區單日在放學時段（16:00–18:00）賣出 80 杯', rule: { type: 'schoolStat', key: 'rushBest', count: 80 } },
+  { id: 'school_exam', group: '文教區', name: '考生補給站', icon: '📝', desc: '文教區考試週累計賣出 2,000 杯', rule: { type: 'schoolStat', key: 'examCups', count: 2000 } },
+  { id: 'school_vacation', group: '文教區', name: '假期不打烊', icon: '🏖️', desc: '文教區寒暑假累計營業額 $200,000', rule: { type: 'schoolStat', key: 'vacationRevenue', count: 200000 } },
+  { id: 'school_coin', group: '文教區', name: '銅板價王者', icon: '🪙', desc: '文教區單日賣出 150 杯以上，且平均每杯不超過 $45', rule: { type: 'schoolStat', key: 'coinBest', count: 150 } },
   // ---- 地區與大賽 ----
   { id: 'master_residential', group: '地區與大賽', name: '住宅區稱霸', icon: '🏘️', desc: '住宅區達到 LV5，並拿過至少一次月排行第一', rule: { type: 'districtMaster', district: 'residential' } },
   { id: 'master_school', group: '地區與大賽', name: '文教區稱霸', icon: '🏫', desc: '文教區達到 LV5，並拿過至少一次月排行第一', rule: { type: 'districtMaster', district: 'school' } },

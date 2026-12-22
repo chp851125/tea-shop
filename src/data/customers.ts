@@ -1,4 +1,6 @@
 /** 口味偏好五項（0–10）；null 代表「-」，該項不計分。 */
+import type { DistrictId } from './districts'
+
 export interface TastePrefs {
   sweet: number | null
   sour: number | null
@@ -17,6 +19,8 @@ export interface CustomerSegment {
   prefs: TastePrefs
   /** 不會點含酒飲料（含試飲員） */
   noAlcohol: boolean
+  /** 地區專屬客群：只在這一區出現（含試飲員） */
+  district?: DistrictId
 }
 
 const p = (
@@ -48,4 +52,11 @@ export const CUSTOMER_SEGMENTS: readonly CustomerSegment[] = [
   { id: 'house_husband', name: '顧家煮夫', gender: 'male', prefs: p(4, 3, 3, 5, 5), noAlcohol: false },
   { id: 'new_dad', name: '新手爸爸', gender: 'male', prefs: p(5, 2, 4, 6, 4), noAlcohol: false },
   { id: 'yoga_auntie', name: '瑜珈阿姨', gender: 'female', prefs: p(2, 3, 1, 2, 7), noAlcohol: false },
+  // 文教區專屬（男女各三）
+  { id: 'exam_student', name: '考生', gender: 'female', prefs: p(5, 4, 3, 4, 7), noAlcohol: true, district: 'school' },
+  { id: 'varsity_player', name: '籃球隊員', gender: 'male', prefs: p(6, 5, 0, 2, 3), noAlcohol: true, district: 'school' },
+  { id: 'dance_club', name: '熱舞社員', gender: 'female', prefs: p(8, 4, 0, 5, 8), noAlcohol: true, district: 'school' },
+  { id: 'esports_kid', name: '電競社員', gender: 'male', prefs: p(9, 1, 1, 7, 3), noAlcohol: true, district: 'school' },
+  { id: 'teacher', name: '班導師', gender: 'female', prefs: p(3, 2, 5, 4, 6), noAlcohol: false, district: 'school' },
+  { id: 'pickup_dad', name: '接送爸爸', gender: 'male', prefs: p(3, 3, 2, 3, 4), noAlcohol: false, district: 'school' },
 ]

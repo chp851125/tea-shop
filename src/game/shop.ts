@@ -1,5 +1,5 @@
 import { CUSTOMER_SEGMENTS, type TastePrefs } from '../data/customers'
-import { DISTRICTS, type DistrictId } from '../data/districts'
+import { DISTRICTS, START_DISTRICT, type DistrictId } from '../data/districts'
 import {
   EQUIPMENT,
   SHOP_GOODS_MAX,
@@ -32,6 +32,7 @@ export interface Goods {
   level: number
   price: number
   seasonMonths?: readonly number[]
+  district?: DistrictId
 }
 
 export interface ShopStock {
@@ -63,7 +64,7 @@ const fail = (error: string): ShopResult => ({ ok: false, error })
 export const ALL_GOODS: readonly Goods[] = [
   ...BASE_TEAS.filter((t) => t.unlockCost > 0).map((t): Goods => ({ key: goodsKey('baseTea', t.id), kind: 'baseTea', id: t.id, name: t.name, level: t.level, price: t.unlockCost })),
   ...INGREDIENTS.filter((i) => i.unlockCost > 0).map(
-    (i): Goods => ({ key: goodsKey('ingredient', i.id), kind: 'ingredient', id: i.id, name: i.name, level: i.level, price: i.unlockCost, seasonMonths: i.seasonMonths }),
+    (i): Goods => ({ key: goodsKey('ingredient', i.id), kind: 'ingredient', id: i.id, name: i.name, level: i.level, price: i.unlockCost, seasonMonths: i.seasonMonths, district: i.district }),
   ),
   ...METHODS.filter((m) => m.unlockCost > 0).map((m): Goods => ({ key: goodsKey('method', m.id), kind: 'method', id: m.id, name: m.name, level: m.level, price: m.unlockCost })),
 ]
@@ -89,17 +90,17 @@ function shuffle<T>(list: readonly T[], rng: Rng): T[] {
 }
 
 /** 抽出某一天的上架：素材 5–7 樣（沒買過、已達等級；候選不足時全列），道具各自機率出現。 */
-export function rollStock(day: number, level: number, unlocked: readonly string[], rng: Rng): ShopStock {
+export function rollStock(day: number, level: number, unlocked: readonly string[], rng: Rng, districtId: DistrictId = START_DISTRICT): ShopStock {
   const owned = new Set(unlocked)
-  const candidates = ALL_GOODS.filter((g) => g.level <= level && !owned.has(g.key))
+  const candidates = ALL_GOODS.filter((g) => g.level <= level && !owned.has(g.key) && (!g.district || g.district === districtId))
   const want = SHOP_GOODS_MIN + Math.floor(rng() * (SHOP_GOODS_MAX - SHOP_GOODS_MIN + 1))
   const goods = candidates.length <= want ? candidates : shuffle(candidates, rng).slice(0, want)
   const items = SHOP_ITEMS.filter((i) => i.level <= level && rng() < (i.appearP ?? SHOP_ITEM_APPEAR_P))
   return { day, goods: goods.map((g) => g.key), items: items.map((i) => i.id) }
 }
 
-export function newShop(level: number, rng: Rng): ShopState {
-  return { unlocked: [], items: {}, buffs: [], equipment: {}, stock: rollStock(1, level, [], rng), survey: {} }
+export function newShop(level: number, rng: Rng, districtId: DistrictId = START_DISTRICT): ShopState {
+  return { unlocked: [], items: {}, buffs: [], equipment: {}, stock: rollStock(1, level, [], rng, districtId), survey: {} }
 }
 
 /** 今天商店實際陳列的素材：排除買過的，也排除超過目前等級的。 */

@@ -30,7 +30,7 @@ export function switchDistrict(g: GameData, target: DistrictId, dayDone: boolean
   if (!canSwitch(g)) throw new Error('還沒有任何地區通關，不能換區')
   if (target === g.districtId) throw new Error('已經在這一區')
   const date = openingDate({ month: g.month, day: g.date.day, weekday: g.date.weekday }, dayDone)
-  const fresh = newGame({ ...g.config, startMonth: date.month }, rng)
+  const fresh = newGame({ ...g.config, startMonth: date.month }, rng, target)
   const past = g.honors.carried ?? { cups: 0, revenue: 0 }
   return {
     ...fresh,

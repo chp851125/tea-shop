@@ -1,5 +1,6 @@
 import { CUSTOMER_SEGMENTS, type CustomerSegment, type Gender, type TastePrefs } from '../data/customers'
 import { BASE_TEAS, INGREDIENTS, METHODS } from '../data/ingredients'
+import { START_DISTRICT, type DistrictId } from '../data/districts'
 import {
   CATEGORY_RULES,
   METHOD_BONUS,
@@ -185,8 +186,8 @@ export function makeTaster(segment: CustomerSegment, rng: Rng): Taster {
 }
 
 /** 隨機抽出 TASTER_COUNT 位不同客群的試飲員；含酒飲料不會抽到 noAlcohol 客群。 */
-export function drawTasters(rng: Rng, drinkHasAlcohol: boolean, count = TASTER_COUNT): Taster[] {
-  const pool = CUSTOMER_SEGMENTS.filter((s) => !(drinkHasAlcohol && s.noAlcohol))
+export function drawTasters(rng: Rng, drinkHasAlcohol: boolean, count = TASTER_COUNT, districtId: DistrictId = START_DISTRICT): Taster[] {
+  const pool = CUSTOMER_SEGMENTS.filter((s) => !(drinkHasAlcohol && s.noAlcohol) && (!s.district || s.district === districtId))
   const arr = [...pool]
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1))
