@@ -47,6 +47,9 @@ export const PATIENCE_PER_REP = 6
 export const PATIENCE_JITTER = 0.3
 export const REGULAR_PATIENCE_MULT = 1.3
 
+/** 客人決定來店後，從街上走到隊伍的秒數（畫面上看得到他走過來） */
+export const WALK_IN_SEC = 480
+
 // ---------- 招攬 ----------
 
 /** 招攬成功率下限（開局不低於 40%）與上限 */

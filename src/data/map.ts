@@ -5,22 +5,102 @@ export const MAP_H = 756
 
 export type Point = readonly [number, number]
 
-/** 店面圖的底部中心（左上方空地）與寬度 */
-export const SHOP_SPOT = { x: 350, y: 392, width: 250 } as const
+/** 地圖上的人的高度：對齊背景的店門（約 65 px）與機車 */
+export const PERSON_H = 56
 
-/** 店員站位（腳底） */
-export const STAFF_SPOTS: readonly Point[] = [[478, 368], [524, 390], [570, 412]]
+// ---------- 店面 ----------
 
-/** 排隊路線：第一點是櫃檯，之後沿空地出口接到人行道 */
-export const QUEUE_PATH: readonly Point[] = [[372, 420], [285, 450], [248, 492], [360, 552], [500, 620], [615, 668], [720, 660], [900, 590]]
-/** 隊伍中前後兩人的間距 */
-export const QUEUE_GAP = 40
+/** 店面正面的底線：從左端 at 開始，沿空地開口的方向往右下斜 */
+export const SHOP_FRONT = { at: [285, 302] as Point, slope: 0.456 } as const
 
-/** 路人走的人行道（單向；另一方向反著走） */
-export const WALK_PATHS: readonly (readonly Point[])[] = [
-  [[-30, 362], [150, 462], [360, 576], [560, 672], [662, 694], [830, 628], [1060, 538], [1374, 420]],
-  [[-30, 340], [140, 440], [350, 552], [500, 626], [640, 670], [860, 590], [1100, 494], [1374, 390]],
+export interface ShopShape {
+  /** 正面在地圖上的寬、高（店面圖會壓成這個大小再斜切） */
+  w: number
+  h: number
+  /** 側牆往右上延伸的寬度（0 = 攤車，不畫側牆）；牆頂在正面高度的幾成 */
+  depth: number
+  wall: number
+  wallColor: string
+  roofColor: string
+  /** 招牌留白處在店面圖上的位置（0–1）：中心 x、y 與寬、高 */
+  sign: readonly [number, number, number, number]
+}
+
+/** 五個等級的店面大小：櫃檯、店門都跟人的身高搭配，等級越高越大 */
+export const SHOP_SHAPES: readonly ShopShape[] = [
+  { w: 112, h: 118, depth: 0, wall: 0, wallColor: '', roofColor: '', sign: [0.594, 0.075, 0.44, 0.115] },
+  { w: 116, h: 132, depth: 46, wall: 0.72, wallColor: '#8d6844', roofColor: '#c9a06c', sign: [0.5, 0.115, 0.78, 0.14] },
+  { w: 150, h: 156, depth: 62, wall: 0.7, wallColor: '#d9bd92', roofColor: '#b8694a', sign: [0.505, 0.14, 0.5, 0.15] },
+  { w: 160, h: 166, depth: 72, wall: 0.95, wallColor: '#a87c55', roofColor: '#6d6964', sign: [0.5, 0.155, 0.53, 0.13] },
+  { w: 172, h: 222, depth: 84, wall: 0.86, wallColor: '#d8c6a6', roofColor: '#b3a48c', sign: [0.5, 0.485, 0.5, 0.09] },
 ]
 
-/** 買完離開的路線（從櫃檯往左邊走出畫面） */
-export const EXIT_PATH: readonly Point[] = [[372, 420], [285, 450], [225, 478], [100, 416], [-30, 350]]
+/** 店員站位（腳底）：店面右前方 */
+export const STAFF_SPOTS: readonly Point[] = [[420, 376], [446, 388], [472, 400]]
+
+// ---------- 排隊 ----------
+
+/** 排隊路線：第一點是櫃檯，沿店面前方來回折，整條都在空地裡 */
+export const QUEUE_PATH: readonly Point[] = [[352, 356], [256, 312], [228, 326], [360, 386], [332, 400], [226, 352]]
+/** 隊伍中前後兩人的間距 */
+export const QUEUE_GAP = 22
+
+// ---------- 走路路線 ----------
+
+/** 走路用的節點：人只會沿著人行道與斑馬線走 */
+export const WALK_NODES = {
+  // 畫面邊緣（出入口）
+  west: [-30, 328],
+  southWest: [440, 796],
+  southEast: [1070, 802],
+  east: [1380, 370],
+  // 左側人行道
+  w1: [52, 364],
+  w2: [102, 366],
+  w3: [152, 388],
+  door: [250, 434],
+  s1: [350, 484],
+  s2: [445, 522],
+  s3: [502, 552],
+  s4: [560, 584],
+  // 街角
+  c1: [640, 652],
+  c2: [745, 662],
+  c3: [858, 640],
+  // 右側人行道
+  e1: [890, 612],
+  e2: [960, 572],
+  e3: [1022, 538],
+  e4: [1090, 508],
+  e5: [1182, 464],
+  e6: [1236, 432],
+  e7: [1304, 402],
+} as const satisfies Record<string, Point>
+
+export type NodeId = keyof typeof WALK_NODES
+
+/** 相鄰的節點（樹狀，兩點之間只有一條路） */
+export const WALK_LINKS: readonly (readonly [NodeId, NodeId])[] = [
+  ['west', 'w1'], ['w1', 'w2'], ['w2', 'w3'], ['w3', 'door'], ['door', 's1'], ['s1', 's2'], ['s2', 's3'], ['s3', 's4'], ['s4', 'c1'],
+  ['c1', 'southWest'], ['c1', 'c2'], ['c2', 'c3'], ['c3', 'southEast'],
+  ['c3', 'e1'], ['e1', 'e2'], ['e2', 'e3'], ['e3', 'e4'], ['e4', 'e5'], ['e5', 'e6'], ['e6', 'e7'], ['e7', 'east'],
+]
+
+/** 路人從哪裡走到哪裡（都從畫面外進來、走到畫面外） */
+export const STROLL_ROUTES: readonly (readonly [NodeId, NodeId])[] = [
+  ['east', 'west'], ['southWest', 'west'], ['west', 'east'], ['southEast', 'west'], ['west', 'southWest'], ['east', 'southWest'], ['west', 'southEast'],
+]
+/** 專程來的客人從哪裡進來、買完往哪裡走 */
+export const GATES: readonly NodeId[] = ['west', 'southWest', 'east', 'southEast']
+
+// ---------- 前景遮擋 ----------
+
+/** 背景裡站在人行道上的東西：人走到後面（y 比 base 小）時要被擋住 */
+export const OCCLUDERS: readonly { base: number; shape: readonly Point[] }[] = [
+  // 行道樹
+  { base: 546, shape: [[412, 389], [428, 395], [445, 406], [460, 430], [465, 458], [454, 482], [440, 492], [424, 494], [424, 552], [406, 552], [411, 492], [380, 488], [362, 468], [361, 442], [374, 412], [394, 402]] },
+  // 電線桿、號誌桿
+  { base: 372, shape: [[55, 165], [64, 165], [66, 369], [54, 369]] },
+  { base: 652, shape: [[588, 490], [598, 490], [600, 652], [587, 652]] },
+  { base: 652, shape: [[904, 526], [932, 526], [932, 574], [914, 574], [914, 652], [903, 652]] },
+]

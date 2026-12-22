@@ -98,3 +98,44 @@
 .taster { display: flex; gap: 10px; align-items: center; }
 .taster-body { flex: 1; }
 @media (max-width: 1000px) { .taste-page { grid-template-columns: 1fr 1fr; } .taste-page .tasting { grid-column: 1 / -1; } }
+
+/* ① 選材料：整頁固定在視窗高度內，只有材料格自己捲動；糖度、冰熱、作法、已選材料一直看得到 */
+.mixing { box-sizing: border-box; height: 100%; min-height: 400px; display: flex; flex-direction: column; }
+.mix-steps { flex: none; margin-bottom: 6px; }
+.mix-steps > button { padding: 4px 22px; font-size: 15px; }
+.mixing-body { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.mixing-main { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.mixing-main section { margin: 0; padding: 6px 10px; }
+.mixing-main h2, .mixing-side h2 { margin: 0 0 4px; font-size: 13px; }
+.mixing-main .chip { padding: 2px 9px; font-size: 13px; }
+.mixing-main .chip .ing-icon { width: 18px !important; height: 18px !important; }
+.mix-base, .mix-opts { flex: none; }
+.mix-opts { gap: 6px 22px; }
+.mix-ings { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.mix-ings h2 { align-self: flex-start; }
+.mix-ings .chips { flex: none; }
+.mix-ings .grid { flex: 1; min-height: 0; overflow-y: auto; align-content: start; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; margin-top: 6px; padding: 2px; scrollbar-gutter: stable; }
+.mix-ings .card { padding: 3px 2px; font-size: 13px; line-height: 1.25; }
+.mix-ings .card .ing-icon { width: 40px !important; height: 40px !important; }
+.mixing-side { position: static; box-sizing: border-box; min-height: 0; overflow-y: auto; padding: 10px; gap: 8px; }
+.mixing-side .detail { box-sizing: border-box; flex: 1 1 96px; min-height: 84px; overflow-y: auto; }
+.mix-now { flex: none; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; min-height: 162px; }
+.mix-now .cup-meta { font-size: 12px; text-align: center; }
+.mixing-side .cost, .mixing-side .st-primary { flex: none; }
+.mixing-side .st-primary.big { font-size: 17px !important; padding: 6px 20px !important; }
+.mix-now .picked-row { gap: 4px; font-size: 12px; margin-bottom: 3px; }
+.mix-now .picked-row .ing-icon { width: 20px !important; height: 20px !important; }
+.mix-now .picked-cost { display: none; }
+.mix-now .picked-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mix-now .mini { padding: 1px 4px; }
+
+/* ② 調配試喝：試喝結果排兩欄，太高時各自捲動 */
+.taste-page { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.taste-page > * { box-sizing: border-box; max-height: 100%; overflow-y: auto; }
+.taste-page .tasting { display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
+.taste-page .taste-btn, .taste-page .taste-classic, .taste-page .tasting > .muted { grid-column: 1 / -1; }
+@media (max-width: 1000px) {
+  .mixing-body { grid-template-columns: minmax(0, 1fr) 270px; }
+  .taste-page { grid-template-rows: auto; overflow-y: auto; }
+  .taste-page > * { max-height: none; }
+}

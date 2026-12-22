@@ -141,6 +141,25 @@ describe('招攬與路人排隊', () => {
     expect(s.passersby.some((p) => others.includes(p.customer.id))).toBe(false)
   })
 
+  it('設定走路時間時，客人走到店裡才入隊，耐心從入隊起算', () => {
+    const rng = seeded(11)
+    const s = startDay({ ...config(), walkInSec: 480 }, rng)
+    let guard = 0
+    while (s.approaching.length === 0 && guard++ < 4000) {
+      tick(s, rng)
+      if (s.passersby.length > 0) recruit(s, s.passersby[0].customer.id, rng)
+    }
+    const a = s.approaching[0]
+    expect(a.until - a.startedAt).toBe(480)
+    expect(s.queue.some((c) => c.id === a.customer.id)).toBe(false)
+    while (s.now < a.until) tick(s, rng)
+    const joined = s.queue.find((c) => c.id === a.customer.id) ?? s.serving?.customer
+    expect(joined?.id).toBe(a.customer.id)
+    expect(joined?.arrivedAt).toBe(a.until)
+    while (s.now <= s.endSec) tick(s, rng)
+    expect(s.approaching).toHaveLength(0)
+  })
+
   it('同樣種子結果相同（可重現）', () => {
     const a = simDays(3, () => config(), true)
     const b = simDays(3, () => config(), true)
