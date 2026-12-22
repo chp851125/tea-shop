@@ -43,9 +43,9 @@ describe('夜晚與速度', () => {
   it('stepsFor：依速度換算步數，餘數保留；暫停不累積；單幀有上限', () => {
     const one = stepsFor(0, 0.2, 'normal')
     expect(one.steps).toBe(Math.floor((0.2 * SPEED_GAME_SEC.normal) / TICK_SEC))
-    const a = stepsFor(0, 0.05, 'normal') // 4.5 遊戲秒，不足一步
+    const a = stepsFor(0, 0.1, 'normal') // 6 遊戲秒，不足一步
     expect(a.steps).toBe(0)
-    const b = stepsFor(a.carry, 0.07, 'normal') // 累積後 10.8
+    const b = stepsFor(a.carry, 0.08, 'normal') // 累積後 10.8
     expect(b.steps).toBe(1)
     expect(stepsFor(5, 1, 'paused')).toEqual({ steps: 0, carry: 0 })
     expect(stepsFor(0, 100, 'fast').steps).toBe(Math.floor((MAX_FRAME_REAL_SEC * SPEED_GAME_SEC.fast) / TICK_SEC))

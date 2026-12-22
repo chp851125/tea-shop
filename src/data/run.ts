@@ -1,5 +1,7 @@
 // 開局與存檔的設定（皆為草案，可調整）。純資料，不含邏輯。
 
+export const GAME_NAME = '巷口茶舖物語'
+
 /** localStorage 的 key（本遊戲專屬前綴）；5 個存檔格都放在這一個 key 裡 */
 export const SAVE_KEY = 'tea-shop:saves'
 /** 存檔資料格式版本；格式改動時 +1，並在 save.ts 補遷移 */

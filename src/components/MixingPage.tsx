@@ -26,6 +26,7 @@ import type { DistrictId } from '../data/districts'
 import { inDistrict } from '../game/mixing'
 import { discoverClassic, tasteDrink, type RecipeBook, type TastingOutcome } from '../game/tasting'
 import { nameError, suggestedPrice, type Drink } from '../game/drinks'
+import { suggestName } from '../game/drinkName'
 import { NAME_MAX, PRICE_MAX, PRICE_MIN } from '../data/pricing'
 import TastingPanel from './TastingPanel'
 import { DrinkCup, IngredientIcon } from './Art'
@@ -111,7 +112,9 @@ interface MixingPageProps {
 }
 
 export default function MixingPage({ book, onBookChange, level, month, onLevelChange, onMonthChange, drinks, unlocked, districtId, onSaveDrink }: MixingPageProps) {
-  const [drinkName, setDrinkName] = useState('')
+  /** null = 玩家沒改過名字，用預設名稱 */
+  const [customName, setCustomName] = useState<string | null>(null)
+  const [step, setStep] = useState<'pick' | 'taste'>('pick')
   const [priceText, setPriceText] = useState('')
   const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | undefined>()
   const [mix, setMix] = useState<MixState>(DEFAULT_MIX)
@@ -147,6 +150,7 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
   const baseTeas = availableBaseTeas(level, unlocked)
   const lockedBaseTeas = BASE_TEAS.filter((t) => !baseTeas.some((b) => b.id === t.id))
 
+  const drinkName = customName ?? suggestName(mix, drinks)
   const price = priceText.trim() === '' ? suggestedPrice(cost) : Number(priceText)
   const save = () => {
     const err = nameError(drinkName, drinks)
@@ -156,17 +160,60 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
     }
     onSaveDrink(drinkName, price, mix)
     setSaveMsg({ ok: true, text: `已儲存「${drinkName.trim()}」到飲料清單（尚未上架，到價目表上架）` })
-    setDrinkName('')
+    setCustomName(null)
     setPriceText('')
+  }
+  const goTaste = () => {
+    setSaveMsg(undefined)
+    setStep('taste')
+    taste()
   }
 
   const describe = (id: string, title: string, note?: string) =>
     setFocus({ title, text: DESCRIPTIONS[id] ?? '', note })
 
+  const cupView = (
+    <>
+          <div className="cup" aria-label="杯子">
+            <DrinkCup
+              mix={mix}
+              width={150}
+              fallback={
+                <div className="cup-body">
+                  {mix.ingredients.length === 0 && <span className="cup-empty">杯子（佔位）</span>}
+                  {mix.ingredients.map((ri) => (
+                    <div key={ri.id} className="cup-layer" style={{ background: CATEGORY_COLOR[INGREDIENT_BY_ID.get(ri.id)!.category] }} />
+                  ))}
+                </div>
+              }
+            />
+            <div className="cup-meta">
+              {BASE_BY_ID.get(mix.baseTeaId)?.name}・{TEMP_LABEL[mix.temperature]}・{SUGAR_LABEL[mix.sugar]}
+              {hasAlcohol({ baseTeaId: mix.baseTeaId, ingredients: mix.ingredients, sugar: mix.sugar }) && '・含酒'}
+            </div>
+          </div>
+    </>
+  )
+  const statBars = (
+          <div className="stats">
+            {STAT_LABEL.map(([k, label]) => (
+              <div key={k} className="stat">
+                <span className="stat-label">{label}</span>
+                <span className="bar">
+                  <span className={'bar-fill ' + k} style={{ width: `${stats[k] * 10}%` }} />
+                </span>
+                <span className="stat-num">{stats[k].toFixed(1)}</span>
+              </div>
+            ))}
+          </div>
+  )
+
   return (
     <div className="mixing">
-      <header className="mixing-head">
-        <h1>調配</h1>
+      <div className="mix-steps">
+        <button className={step === 'pick' ? 'on' : ''} onClick={() => setStep('pick')}>① 選材料</button>
+        <button className={step === 'taste' ? 'on' : ''} onClick={goTaste}>② 調配試喝</button>
+        {import.meta.env.DEV && (
         <div className="debug" title="除錯開關，之後由遊戲狀態取代">
           <span>除錯</span>
           <label>
@@ -190,10 +237,12 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
             </select>
           </label>
         </div>
-      </header>
+        )}
+      </div>
 
-      <div className="mixing-body">
-        <main className="mixing-main">
+      {step === 'pick' ? (
+        <div className="mixing-body">
+          <main className="mixing-main">
           <section>
             <h2>茶底</h2>
             <div className="chips">
@@ -316,44 +365,10 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
               </div>
             </div>
           </section>
-        </main>
+          </main>
 
-        <aside className="mixing-side">
-          <div className="cup" aria-label="杯子">
-            <DrinkCup
-              mix={mix}
-              width={150}
-              fallback={
-                <div className="cup-body">
-                  {mix.ingredients.length === 0 && <span className="cup-empty">杯子（佔位）</span>}
-                  {mix.ingredients.map((ri) => (
-                    <div key={ri.id} className="cup-layer" style={{ background: CATEGORY_COLOR[INGREDIENT_BY_ID.get(ri.id)!.category] }} />
-                  ))}
-                </div>
-              }
-            />
-            <div className="cup-meta">
-              {BASE_BY_ID.get(mix.baseTeaId)?.name}・{TEMP_LABEL[mix.temperature]}・{SUGAR_LABEL[mix.sugar]}
-              {hasAlcohol({ baseTeaId: mix.baseTeaId, ingredients: mix.ingredients, sugar: mix.sugar }) && '・含酒'}
-            </div>
-          </div>
-
-          <div className="stats">
-            {STAT_LABEL.map(([k, label]) => (
-              <div key={k} className="stat">
-                <span className="stat-label">{label}</span>
-                <span className="bar">
-                  <span className={'bar-fill ' + k} style={{ width: `${stats[k] * 10}%` }} />
-                </span>
-                <span className="stat-num">{stats[k].toFixed(1)}</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="cost">
-            每杯成本 <strong>${cost.toFixed(1)}</strong>
-          </div>
-
+          <aside className="mixing-side">
+            {cupView}
           <div className="picked">
             <h2>已選材料</h2>
             {mix.ingredients.length === 0 && <p className="muted">還沒選材料。</p>}
@@ -382,36 +397,10 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
               )
             })}
           </div>
-
-          <div className="save-box">
-            <h2>儲存到飲料清單</h2>
-            <input
-              className="save-name"
-              placeholder="替這杯飲料命名"
-              maxLength={NAME_MAX}
-              value={drinkName}
-              onChange={(e) => setDrinkName(e.target.value)}
-            />
-            <label className="save-price">
-              定價 $
-              <input
-                type="number"
-                min={PRICE_MIN}
-                max={PRICE_MAX}
-                placeholder={String(suggestedPrice(cost))}
-                value={priceText}
-                onChange={(e) => setPriceText(e.target.value)}
-              />
-              <small className="muted">留空用建議價 ${suggestedPrice(cost)}</small>
-            </label>
-            <button className="taste-btn" onClick={save}>
-              儲存
-            </button>
-            {saveMsg && <p className={saveMsg.ok ? 'save-ok' : 'save-err'}>{saveMsg.text}</p>}
-          </div>
-
-          <TastingPanel outcome={outcome} newlyFound={newlyFound} onTaste={taste} />
-
+            <div className="cost">
+              每杯成本 <strong>${cost.toFixed(1)}</strong>
+            </div>
+            <button className="st-primary big" onClick={goTaste}>開始調配 ▶</button>
           <div className="detail">
             {focus ? (
               <>
@@ -423,8 +412,50 @@ export default function MixingPage({ book, onBookChange, level, month, onLevelCh
               <p className="muted">把滑鼠移到茶底、材料或作法上，可以看到說明。</p>
             )}
           </div>
-        </aside>
-      </div>
+          </aside>
+        </div>
+      ) : (
+        <div className="taste-page">
+          <div className="taste-drink">
+            {cupView}
+            <div className="taste-recipe">
+              {mix.ingredients.map((ri) => (
+                <span key={ri.id}>
+                  <IngredientIcon id={ri.id} size={22} fallback={null} />
+                  {INGREDIENT_BY_ID.get(ri.id)!.name}（{PORTION_LABEL[ri.portion]}）
+                </span>
+              ))}
+            </div>
+            {statBars}
+          </div>
+
+          <div className="save-box">
+            <h2>飲料名稱</h2>
+            <input className="save-name" maxLength={NAME_MAX} value={drinkName} onChange={(e) => setCustomName(e.target.value)} />
+            <label className="save-price">
+              定價 $
+              <input
+                type="number"
+                min={PRICE_MIN}
+                max={PRICE_MAX}
+                placeholder={String(suggestedPrice(cost))}
+                value={priceText}
+                onChange={(e) => setPriceText(e.target.value)}
+              />
+              <small className="muted">
+                成本 ${cost.toFixed(1)}，留空用建議價 ${suggestedPrice(cost)}
+              </small>
+            </label>
+            <button className="st-primary" onClick={save}>
+              存進飲料清單
+            </button>
+            {saveMsg && <p className={saveMsg.ok ? 'save-ok' : 'save-err'}>{saveMsg.text}</p>}
+            <button className="back-btn" onClick={() => setStep('pick')}>◀ 回去改材料</button>
+          </div>
+
+          <TastingPanel outcome={outcome} newlyFound={newlyFound} onTaste={taste} />
+        </div>
+      )}
     </div>
   )
 }

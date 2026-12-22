@@ -7,10 +7,10 @@ export const CLOSE_HOUR = 22
 export const TICK_SEC = 10
 
 /** 開局資金（日後由存檔狀態取代） */
-export const START_CASH = 5000
+export const START_CASH = 10000
 
-/** 時間速度：每個現實秒前進幾個遊戲秒。一般一天約 8 分鐘，快速約 2 分鐘。 */
-export const SPEED_GAME_SEC: Readonly<Record<'normal' | 'fast', number>> = { normal: 90, fast: 360 }
+/** 時間速度：每個現實秒前進幾個遊戲秒。一般一天約 12 分鐘，快速約 2 分鐘。 */
+export const SPEED_GAME_SEC: Readonly<Record<'normal' | 'fast', number>> = { normal: 60, fast: 360 }
 /** 單一畫面幀最多推進的現實秒數（分頁切走再回來時不要一次快轉很多） */
 export const MAX_FRAME_REAL_SEC = 0.25
 
@@ -24,14 +24,14 @@ export const START_FAME = 10
 export const START_REPUTATION = 20
 
 /** 出一杯所需秒數（開局三個崗位各 1 人）；日後由員工與設備決定 */
-export const DEFAULT_SERVICE_SEC = 45
+export const DEFAULT_SERVICE_SEC = 120
 /** 客人看完菜單決定不買時，占用櫃檯的秒數 */
-export const WALKAWAY_SEC = 10
+export const WALKAWAY_SEC = 30
 
 // ---------- 路人與排隊 ----------
 
 /** 路人走過店門口停留（可被招攬）的秒數 */
-export const PASSERBY_LINGER_SEC = 360
+export const PASSERBY_LINGER_SEC = 3600
 
 /** 路人自己排隊的機率 = JOIN_BASE + JOIN_FAME_MAX × 知名度 /（知名度 + JOIN_FAME_HALF） */
 export const JOIN_BASE = 0.08
@@ -42,8 +42,8 @@ export const JOIN_FAME_HALF = 300
 export const DEST_PER_FAME = 0.25
 
 /** 耐心秒數 = (BASE + 口碑 × PER_REP) × (1 ± JITTER)；熟客再乘 REGULAR_PATIENCE_MULT */
-export const PATIENCE_BASE_SEC = 60
-export const PATIENCE_PER_REP = 1.5
+export const PATIENCE_BASE_SEC = 600
+export const PATIENCE_PER_REP = 6
 export const PATIENCE_JITTER = 0.3
 export const REGULAR_PATIENCE_MULT = 1.3
 

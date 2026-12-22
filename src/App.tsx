@@ -49,11 +49,12 @@ import type { Weather } from './data/weather'
 import { addSignatureCups, effectiveSignatureBonus, setSignature, type Signature } from './game/signature'
 import { applySeason } from './game/season'
 import { TREND_NAMES } from './data/trends'
-import { UiIcon } from './components/Art'
+import GameWindow from './components/GameWindow'
+import Toolbar, { type ToolItem } from './components/Toolbar'
 import './App.css'
 import './components/Title.css'
 
-type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats' | 'shop' | 'backpack' | 'marketing' | 'interview' | 'staff' | 'achievements' | 'grand'
+type Page = 'street' | 'mixing' | 'pricelist' | 'book' | 'stats' | 'shop' | 'backpack' | 'marketing' | 'interview' | 'staff' | 'achievements' | 'grand' | 'system'
 
 type Screen = { kind: 'title' } | { kind: 'game'; data: GameData; id: number; unsaved: boolean }
 
@@ -117,7 +118,7 @@ interface GameProps {
 function Game({ initial, unsaved, onExit, onMove }: GameProps) {
   const config = initial.config
   const districtId = initial.districtId
-  const [page, setPage] = useState<Page>('mixing')
+  const [page, setPage] = useState<Page>('street')
   // 配方冊、飲料清單
   const [book, setBook] = useState<RecipeBook>(() => new Set(initial.book))
   const [drinks, setDrinks] = useState<Drink[]>(initial.drinks)
@@ -355,6 +356,23 @@ function Game({ initial, unsaved, onExit, onMove }: GameProps) {
     eventLineToday.current = recordLine(resolved)
   }
 
+  const tools: ToolItem<Page>[] = [
+    { page: 'street', label: '營業', art: `shops/${Math.min(5, Math.max(1, level))}` },
+    { page: 'mixing', label: '調配', art: 'ui/mix' },
+    { page: 'pricelist', label: '價目', art: 'ui/price', badge: drinks.length },
+    { page: 'book', label: '配方', art: 'items/textbook', badge: book.size },
+    { page: 'marketing', label: '行銷', art: 'marketing/flyer' },
+    { page: 'interview', label: '招聘', art: 'uniforms/1', badge: hiredCount(staff) },
+    { page: 'staff', label: '員工', art: 'ui/staff', badge: staff.length },
+    { page: 'shop', label: '商店', art: 'ui/shop' },
+    { page: 'backpack', label: '背包', art: 'items/staff_snack' },
+    { page: 'stats', label: '報表', art: 'ui/report' },
+    { page: 'achievements', label: '榮譽', art: 'ui/trophy', badge: achievementCounts(honors).done },
+    ...(hasGrand ? [{ page: 'grand' as const, label: '大賽', art: 'marketing/mascot' }] : []),
+    { page: 'system', label: '系統', art: 'ui/settings', badge: dirty ? '未存' : undefined },
+  ]
+  const toStreet = () => setPage('street')
+
   return (
     <>
       {ending && (
@@ -362,186 +380,146 @@ function Game({ initial, unsaved, onExit, onMove }: GameProps) {
       )}
       {/* 看結局時只把遊戲畫面藏起來，不卸載（營業狀態保留） */}
       <div hidden={ending}>
-      <div className="app-bar">
-        <span className="shop-name">🍵 {config.shopName}</span>
-        <span className="dim">{DISTRICTS[districtId].icon} {DISTRICTS[districtId].name}</span>
-        <span className="dim">{left === null ? '無限經營' : `期限剩 ${left} 天`}</span>
-        <span className="spacer" />
-        {savedMsg && !dirty && <span className="saved-ok">{savedMsg}</span>}
-        {dirty && <span className="unsaved">有未存檔進度</span>}
-        <button disabled={!canSave} title={canSave ? '' : '營業中不能存檔，打烊進入隔天後再存'} onClick={() => setSavePanel(true)}>
-          💾 儲存
-        </button>
-        {cleared.length > 0 && <button onClick={() => setMoving(true)}>🗺️ 換區</button>}
-        <button onClick={() => (dirty ? setLeaving(true) : onExit())}>回標題</button>
-      </div>
-      <nav className="nav">
-        <button className={page === 'street' ? 'on' : ''} onClick={() => setPage('street')}>
-          營業
-        </button>
-        <button className={page === 'mixing' ? 'on' : ''} onClick={() => setPage('mixing')}>
-          <UiIcon id="mix" size={16} />
-          調配
-        </button>
-        <button className={page === 'pricelist' ? 'on' : ''} onClick={() => setPage('pricelist')}>
-          <UiIcon id="price" size={16} />
-          價目表（{drinks.length}）
-        </button>
-        <button className={page === 'book' ? 'on' : ''} onClick={() => setPage('book')}>
-          配方冊（{book.size}）
-        </button>
-        <button className={page === 'marketing' ? 'on' : ''} onClick={() => setPage('marketing')}>
-          行銷維護
-        </button>
-        <button className={page === 'interview' ? 'on' : ''} onClick={() => setPage('interview')}>
-          招聘（{hiredCount(staff)}）
-        </button>
-        <button className={page === 'staff' ? 'on' : ''} onClick={() => setPage('staff')}>
-          <UiIcon id="staff" size={16} />
-          員工（{staff.length}）
-        </button>
-        <button className={page === 'shop' ? 'on' : ''} onClick={() => setPage('shop')}>
-          <UiIcon id="shop" size={16} />
-          商店
-        </button>
-        <button className={page === 'backpack' ? 'on' : ''} onClick={() => setPage('backpack')}>
-          背包
-        </button>
-        <button className={page === 'stats' ? 'on' : ''} onClick={() => setPage('stats')}>
-          <UiIcon id="report" size={16} />
-          統計
-        </button>
-        <button className={page === 'achievements' ? 'on' : ''} onClick={() => setPage('achievements')}>
-          <UiIcon id="trophy" size={16} />
-          成就榮譽（{achievementCounts(honors).done}）
-        </button>
-        {hasGrand && (
-          <button className={page === 'grand' ? 'on' : ''} onClick={() => setPage('grand')}>
-            🏅 飲料大賽
-          </button>
+      <div className="game">
+      {/* 營業畫面永遠是底圖；其他功能開成視窗蓋在上面，營業時間暫停 */}
+      <StreetPage
+        shopName={config.shopName}
+        toolbar={<Toolbar items={tools} current={page} onSelect={(p) => setPage(p === page ? 'street' : p)} />}
+        onGo={setPage}
+        districtId={districtId}
+        active={page === 'street'}
+        uniformTier={equipmentTier(shop, 'uniform')}
+        level={level}
+        month={month}
+        onMonthChange={changeMonth}
+        drinks={drinks}
+        fame={fame}
+        reputation={reputation}
+        history={history}
+        progress={progress}
+        wallet={wallet}
+        modifiers={modifiers}
+        trend={phaseOfTrend.kind === 'running' ? phaseOfTrend.trend.category : undefined}
+        cleanliness={cleanliness}
+        promoCost={planCost(plan)}
+        staff={staff}
+        crewNames={crewNames}
+        staffWarnings={warnings}
+        onShopOpen={(promoCost) => {
+          dutyToday.current = { duty, fatigueRate: buffs.fatigueRate }
+          setShop(consumeBuffs)
+          if (promoCost > 0) setWallet((w) => pay(w, promoCost) ?? w)
+          applyEventOnOpen()
+        }}
+        world={world}
+        onWorld={patchWorld}
+        onNewDay={onNewDay}
+        event={preview}
+        onPhase={setPhase}
+        ended={reason !== undefined}
+        onShowEnd={() => setShowEnd(true)}
+        onDayFinished={applyDayOrders}
+      >
+        {(notices.length > 0 || phaseOfTrend.kind !== 'none') && (
+          <div className="notices">
+            {phaseOfTrend.kind === 'running' && (
+              <div className="notice trend">
+                🔥 流行風潮：{TREND_NAMES[phaseOfTrend.trend.category]}類爆紅中，還剩 {phaseOfTrend.daysLeft} 天（有上架這類飲料，人潮與銷量增加）
+              </div>
+            )}
+            {phaseOfTrend.kind === 'announced' && (
+              <div className="notice trend">
+                📢 風潮預告：{phaseOfTrend.daysToStart} 天後，{TREND_NAMES[phaseOfTrend.trend.category]}類將爆紅，可以先上架相關飲料
+              </div>
+            )}
+            {notices.map((n, i) => (
+              <div key={i} className="notice">
+                {n}
+                <button onClick={() => setNotices((l) => l.filter((_, j) => j !== i))}>關閉</button>
+              </div>
+            ))}
+          </div>
         )}
-      </nav>
-      {(notices.length > 0 || phaseOfTrend.kind !== 'none') && (
-        <div className="notices">
-          {phaseOfTrend.kind === 'running' && (
-            <div className="notice trend">
-              🔥 流行風潮：{TREND_NAMES[phaseOfTrend.trend.category]}類爆紅中，還剩 {phaseOfTrend.daysLeft} 天（有上架這類飲料，人潮與銷量增加）
-            </div>
-          )}
-          {phaseOfTrend.kind === 'announced' && (
-            <div className="notice trend">
-              📢 風潮預告：{phaseOfTrend.daysToStart} 天後，{TREND_NAMES[phaseOfTrend.trend.category]}類將爆紅，可以先上架相關飲料
-            </div>
-          )}
-          {notices.map((n, i) => (
-            <div key={i} className="notice">
-              {n}
-              <button onClick={() => setNotices((l) => l.filter((_, j) => j !== i))}>關閉</button>
-            </div>
-          ))}
-        </div>
-      )}
-      {/* 營業畫面保持掛載（一天進行到一半時切頁，時間暫停、狀態保留） */}
-      <div hidden={page !== 'street'}>
-        <StreetPage
-          districtId={districtId}
-          active={page === 'street'}
-          uniformTier={equipmentTier(shop, 'uniform')}
-          level={level}
-          month={month}
-          onMonthChange={changeMonth}
-          drinks={drinks}
-          fame={fame}
-          reputation={reputation}
-          history={history}
-          progress={progress}
-          wallet={wallet}
-          modifiers={modifiers}
-          trend={phaseOfTrend.kind === 'running' ? phaseOfTrend.trend.category : undefined}
-          cleanliness={cleanliness}
-          promoCost={planCost(plan)}
-          staff={staff}
-          crewNames={crewNames}
-          staffWarnings={warnings}
-          onShopOpen={(promoCost) => {
-            dutyToday.current = { duty, fatigueRate: buffs.fatigueRate }
-            setShop(consumeBuffs)
-            if (promoCost > 0) setWallet((w) => pay(w, promoCost) ?? w)
-            applyEventOnOpen()
-          }}
-          world={world}
-          onWorld={patchWorld}
-          onNewDay={onNewDay}
-          event={preview}
-          onPhase={setPhase}
-          ended={reason !== undefined}
-          onShowEnd={() => setShowEnd(true)}
-          onDayFinished={applyDayOrders}
-        />
-      </div>
-      {/* 調配頁保持掛載，切頁不會遺失目前的調配 */}
-      <div hidden={page !== 'mixing'}>
-        <MixingPage
-          book={book}
-          onBookChange={setBook}
-          level={level}
-          month={month}
-          onLevelChange={setLevel}
-          onMonthChange={changeMonth}
-          drinks={drinks}
-          unlocked={unlocked}
-          districtId={districtId}
-          onSaveDrink={saveDrink}
-        />
-      </div>
-      {page === 'pricelist' && (
-        <PriceListPage
-          drinks={drinks}
-          level={level}
-          month={month}
-          onRename={(id, name) => setDrinks((l) => renameDrink(l, id, name))}
-          onPrice={(id, price) => setDrinks((l) => setPrice(l, id, price))}
-          onListed={(id, listed) => setDrinks((l) => setListed(l, id, listed, level, month))}
-          trend={phaseOfTrend.kind === 'running' ? phaseOfTrend.trend.category : undefined}
-          signature={signature}
-          onSignature={(id) => setSig((s) => setSignature(s, id))}
-          onRemove={(id) => {
-            setDrinks((l) => removeDrink(l, id))
-            setSig((s) => (s?.drinkId === id ? null : s))
-          }}
-        />
-      )}
-      {page === 'shop' && (
-        <ShopPage
-          districtId={districtId}
-          wallet={wallet}
-          shop={shop}
-          level={level}
-          month={month}
-          onChange={(w, sh) => {
-            setWallet(w)
-            setShop(sh)
-          }}
-        />
-      )}
-      {page === 'marketing' && <MarketingPage event={preview} plan={plan} onChange={setPlan} cleanliness={cleanliness} wallet={wallet} locked={phase !== 'before'} />}
-      {/* 招聘頁保持掛載，切頁不會遺失面試進度 */}
-      <div hidden={page !== 'interview'}>
-        <InterviewPage staff={staff} day={day} onChange={setStaff} />
-      </div>
-      {page === 'staff' && <StaffPage staff={staff} level={level} shop={shop} locked={phase !== 'before'} onChange={setStaff} />}
-      {page === 'backpack' && <BackpackPage shop={shop} staff={staff} onChange={setShop} onStaffChange={setStaff} />}
-      {page === 'book' && <RecipeBookPage book={book} />}
-      {page === 'achievements' && (
-        <AchievementsPage districtId={districtId} cleared={cleared} honors={honors} history={history} level={level} fame={fame} reputation={reputation} bookSize={book.size} staff={staff} />
-      )}
-      {/* 大賽頁保持掛載，中途去調配新飲料不會丟失比賽進度 */}
-      {hasGrand && (
-        <div hidden={page !== 'grand'}>
-          <GrandContestPage cleared={cleared} record={honors.grand} drinks={drinks} level={level} month={month} onFinish={finishGrand} onShowEnding={() => setEnding(true)} />
-        </div>
-      )}
-      {page === 'stats' && <StatsPage history={history} level={level} progress={progress} />}
+        {/* 調配、招聘、大賽視窗保持掛載，切換不會遺失進度 */}
+        <GameWindow title="調配" open={page === 'mixing'} onClose={toStreet}>
+          <MixingPage
+            book={book}
+            onBookChange={setBook}
+            level={level}
+            month={month}
+            onLevelChange={setLevel}
+            onMonthChange={changeMonth}
+            drinks={drinks}
+            unlocked={unlocked}
+            districtId={districtId}
+            onSaveDrink={saveDrink}
+          />
+        </GameWindow>
+        <GameWindow title="招聘" open={page === 'interview'} onClose={toStreet}>
+          <InterviewPage staff={staff} day={day} onChange={setStaff} />
+        </GameWindow>
+        {hasGrand && (
+          <GameWindow title="飲料大賽" open={page === 'grand'} onClose={toStreet}>
+            <GrandContestPage cleared={cleared} record={honors.grand} drinks={drinks} level={level} month={month} onFinish={finishGrand} onShowEnding={() => setEnding(true)} />
+          </GameWindow>
+        )}
+        {page !== 'street' && page !== 'mixing' && page !== 'interview' && page !== 'grand' && (
+          <GameWindow key={page} title={tools.find((t) => t.page === page)!.label} open onClose={toStreet}>
+            {page === 'pricelist' && (
+              <PriceListPage
+                drinks={drinks}
+                level={level}
+                month={month}
+                onRename={(id, name) => setDrinks((l) => renameDrink(l, id, name))}
+                onPrice={(id, price) => setDrinks((l) => setPrice(l, id, price))}
+                onListed={(id, listed) => setDrinks((l) => setListed(l, id, listed, level, month))}
+                trend={phaseOfTrend.kind === 'running' ? phaseOfTrend.trend.category : undefined}
+                signature={signature}
+                onSignature={(id) => setSig((s) => setSignature(s, id))}
+                onRemove={(id) => {
+                  setDrinks((l) => removeDrink(l, id))
+                  setSig((s) => (s?.drinkId === id ? null : s))
+                }}
+              />
+            )}
+            {page === 'shop' && (
+              <ShopPage
+                districtId={districtId}
+                wallet={wallet}
+                shop={shop}
+                level={level}
+                month={month}
+                onChange={(w, sh) => {
+                  setWallet(w)
+                  setShop(sh)
+                }}
+              />
+            )}
+            {page === 'marketing' && <MarketingPage event={preview} plan={plan} onChange={setPlan} cleanliness={cleanliness} wallet={wallet} locked={phase !== 'before'} />}
+            {page === 'staff' && <StaffPage staff={staff} level={level} shop={shop} locked={phase !== 'before'} onChange={setStaff} />}
+            {page === 'backpack' && <BackpackPage shop={shop} staff={staff} onChange={setShop} onStaffChange={setStaff} />}
+            {page === 'book' && <RecipeBookPage book={book} />}
+            {page === 'achievements' && (
+              <AchievementsPage districtId={districtId} cleared={cleared} honors={honors} history={history} level={level} fame={fame} reputation={reputation} bookSize={book.size} staff={staff} />
+            )}
+            {page === 'stats' && <StatsPage history={history} level={level} progress={progress} />}
+            {page === 'system' && (
+              <div className="system-menu">
+                <p>
+                  <b>{config.shopName}</b>　{DISTRICTS[districtId].name}　{left === null ? '無限經營' : `期限剩 ${left} 天`}
+                </p>
+                <p>{dirty ? '有未存檔進度' : savedMsg || '目前沒有未存檔進度'}</p>
+                <button className="st-primary big" disabled={!canSave} onClick={() => setSavePanel(true)}>
+                  儲存遊戲
+                </button>
+                {!canSave && <p className="dim">營業中不能存檔，打烊進入隔天後再存。</p>}
+                {cleared.length > 0 && <button onClick={() => setMoving(true)}>換區</button>}
+                <button onClick={() => (dirty ? setLeaving(true) : onExit())}>回標題</button>
+              </div>
+            )}
+          </GameWindow>
+        )}
+      </StreetPage>
       {savePanel && (
         <SavePanel
           build={buildSave}
@@ -590,6 +568,7 @@ function Game({ initial, unsaved, onExit, onMove }: GameProps) {
           onConfirm={onExit}
         />
       )}
+      </div>
       </div>
     </>
   )

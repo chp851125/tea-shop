@@ -28,8 +28,8 @@ export const LEVEL_STAFF_UNLOCK: Readonly<Record<number, readonly string[]>> = {
 
 // ---------- 設備效果 ----------
 
-/** 出一杯的秒數拆成三段（開局三個崗位各 1 人時，合計等於 DEFAULT_SERVICE_SEC = 45 秒） */
-export const SERVICE_STEPS = { order: 15, shake: 15, seal: 8, checkout: 7 } as const
+/** 出一杯的秒數拆成三段（開局三個崗位各 1 人時，合計等於 DEFAULT_SERVICE_SEC = 120 秒） */
+export const SERVICE_STEPS = { order: 40, shake: 40, seal: 22, checkout: 18 } as const
 
 /** 各設備每一階（第 1 階起）的效果；陣列長度 = 階數 */
 export const EQUIPMENT_EFFECTS = {
