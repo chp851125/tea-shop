@@ -101,19 +101,19 @@ describe('銷量排行與統計', () => {
 describe('升級目標進度', () => {
   const st = { monthRevenue: 0, fame: 0, reputation: 0, cleanliness: null }
   it('LV1 的目標是 LV2 門檻', () => {
-    const p = levelProgress(1, { ...st, monthRevenue: 30000, fame: 100, reputation: 40 })
+    const p = levelProgress(1, { ...st, monthRevenue: LEVEL_REQUIREMENTS[2].monthRevenue, fame: 100, reputation: 40 })
     expect(p.nextLevel).toBe(2)
     expect(p.items.map((i) => i.target)).toEqual([LEVEL_REQUIREMENTS[2].monthRevenue, 100, 40])
     expect(p.ready).toBe(true)
   })
   it('未達標不算 ready', () => {
-    expect(levelProgress(1, { ...st, monthRevenue: 29999, fame: 100, reputation: 40 }).ready).toBe(false)
+    expect(levelProgress(1, { ...st, monthRevenue: LEVEL_REQUIREMENTS[2].monthRevenue - 1, fame: 100, reputation: 40 }).ready).toBe(false)
   })
   it('清潔度尚無系統時不擋升級，但會列出', () => {
-    const p = levelProgress(2, { monthRevenue: 80000, fame: 250, reputation: 55, cleanliness: null })
+    const p = levelProgress(2, { monthRevenue: LEVEL_REQUIREMENTS[3].monthRevenue, fame: 250, reputation: 55, cleanliness: null })
     expect(p.items.find((i) => i.key === 'cleanliness')?.done).toBeNull()
     expect(p.ready).toBe(true)
-    expect(levelProgress(2, { monthRevenue: 80000, fame: 250, reputation: 55, cleanliness: 10 }).ready).toBe(false)
+    expect(levelProgress(2, { monthRevenue: LEVEL_REQUIREMENTS[3].monthRevenue, fame: 250, reputation: 55, cleanliness: 10 }).ready).toBe(false)
   })
   it('最高等級沒有下一級', () => {
     expect(levelProgress(5, st).nextLevel).toBeNull()

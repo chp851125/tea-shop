@@ -2,10 +2,9 @@ import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
 import { artUrl } from '../art/paths'
 import { MAP_H, MAP_W, OCCLUDERS, PERSON_H, PERSON_SCALE, STAFF_SPOTS, type Point } from '../data/map'
 import { along, gateToDoor, leavePath, queueSpot, strollSpot, strollToDoor, type Spot } from '../game/walk'
-import { hurriers } from '../game/crowd'
 import MapShop from './MapShop'
 import Portrait from './Portrait'
-import { PASSERBY_LINGER_SEC, RECRUIT_HESITATE, WALKAWAY_SEC, WALK_IN_SEC } from '../data/business'
+import { RECRUIT_HESITATE, WALKAWAY_SEC, WALK_IN_SEC } from '../data/business'
 import { GRACE_DAYS } from '../data/economy'
 import { dailyFees, graceLeft, type Wallet } from '../game/finance'
 import { CUSTOMER_SEGMENTS } from '../data/customers'
@@ -18,7 +17,7 @@ import { FACTORY_DAYS } from '../data/factory'
 import { factoryDayOf, factoryLabel, upcomingFactoryPeriod } from '../game/factory'
 import { effectiveSpeed, formatClock, hourOf, isNight, stepsFor, type Speed } from '../game/clock'
 import type { EventedMods, EventView } from '../game/events'
-import { cupsOf, finishDay, pitch, rushNow, startDay, tick, type Customer, type DayState, type Order, type Regular } from '../game/day'
+import { cupsOf, finishDay, pitch, rushNow, startDay, tick, type DayState, type Order, type Passerby, type Regular } from '../game/day'
 import type { DistrictId } from '../data/districts'
 import type { Drink, DrinkCategory } from '../game/drinks'
 import { buildMenu } from '../game/order'
@@ -85,7 +84,7 @@ function Person({ a }: { a: Actor }) {
   )
 }
 
-const strollProgress = (c: Customer, now: number) => clamp01((now - c.arrivedAt) / PASSERBY_LINGER_SEC)
+const strollProgress = ({ customer, expiresAt }: Passerby, now: number) => clamp01((now - customer.arrivedAt) / (expiresAt - customer.arrivedAt))
 
 export type Phase = 'before' | 'open' | 'closed'
 
@@ -163,7 +162,7 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
   /** 被招攬的路人從哪裡走過來（客人編號 → 到店門口的路線） */
   const walkFromRef = useRef(new Map<number, Point[]>())
   /** 拒絕招攬的路人：繼續走完原本的路 */
-  const declinedRef = useRef<Customer[]>([])
+  const declinedRef = useRef<Passerby[]>([])
   const keyRef = useRef(1)
   /** 今天開店時扣的行銷與維護費（打烊算淨利用） */
   const promoPaidRef = useRef(0)
@@ -257,7 +256,7 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
   const doPitch = (id: number, at: Point) => {
     const s = dayRef.current
     if (!s || !live.current.active) return
-    const who = s.passersby.find((p) => p.customer.id === id)?.customer
+    const who = s.passersby.find((p) => p.customer.id === id)
     const coming = new Set(s.approaching.map((a) => a.customer.id))
     const res = pitch(s, id, Math.random)
     if (who && res === 'yes') {
@@ -300,13 +299,9 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
   // ---------- 地圖上的人 ----------
   const actors: Actor[] = []
   if (s && phase === 'open') {
-    for (const h of hurriers(s, nowF)) {
-      const f = facing(strollSpot(h.id, h.progress))
-      actors.push({ id: h.id, segmentId: h.segmentId, ...f, cls: 'hurry', title: `${SEGMENT_NAME.get(h.segmentId)}：趕著走`, onClick: () => addReaction(f.at, '趕時間！', false, h.id) })
-    }
     for (const p of s.passersby) {
       const c = p.customer
-      const f = facing(strollSpot(c.id, strollProgress(c, nowF)))
+      const f = facing(strollSpot(c.id, strollProgress(p, nowF)))
       actors.push({
         id: c.id,
         segmentId: c.segmentId,
@@ -318,8 +313,9 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
         extra: p.pitch && <span key={p.pitch.clicks} className="thinking">…</span>,
       })
     }
-    for (const c of declinedRef.current) {
-      const p = strollProgress(c, nowF)
+    for (const d of declinedRef.current) {
+      const c = d.customer
+      const p = strollProgress(d, nowF)
       if (p >= 1) continue
       actors.push({ id: c.id, segmentId: c.segmentId, ...facing(strollSpot(c.id, p)), cls: 'declined', title: `${c.name}：剛剛拒絕了`, onClick: () => {} })
     }
@@ -486,7 +482,7 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
                   <b>{o.overall}</b>
                 </button>
               ))}
-              {s.orders.length === 0 && <div className="today-tip">連點慢慢走的行人招攬，多點幾下他才會給答案！走得快的在趕路。</div>}
+              {s.orders.length === 0 && <div className="today-tip">連點街上的行人招攬，多點幾下他才會給答案！排隊太長客人會走掉，看情況收手。</div>}
             </div>
           </>
         )}

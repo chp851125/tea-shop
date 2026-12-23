@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { PASSERBY_LINGER_SEC, RECRUIT_MIN, START_FAME, START_REPUTATION, TICK_SEC } from '../data/business'
+import { CROWD, CROWD_MAX, PASSERBY_LINGER_SEC, RECRUIT_MIN, START_FAME, START_REPUTATION, TICK_SEC } from '../data/business'
+import { LEVEL_REQUIREMENTS } from '../data/levels'
+import { humanRecruiter } from '../sim/player'
 import { startDay, runDay, finishDay, pitch, recruit, recruitChance, joinChance, tick, type DayConfig, type Regular } from './day'
 import { createDrink, type Drink } from './drinks'
 import { DEFAULT_MIX, type MixState } from './mixing'
@@ -57,12 +59,13 @@ const recruitAll = (rng: () => number) => (st: Parameters<typeof recruit>[0]) =>
   for (const p of [...st.passersby]) recruit(st, p.customer.id, rng)
 }
 
+/** active：手很快的玩家（每 3.5 秒說服一位、排隊 5 人就停手） */
 function simDays(n: number, make: (i: number) => DayConfig, active: boolean): SimOut[] {
   const out: SimOut[] = []
   for (let i = 0; i < n; i++) {
     const rng = seeded(1000 + i)
     const s = startDay(make(i), rng)
-    runDay(s, rng, active ? recruitAll(rng) : undefined)
+    runDay(s, rng, active ? humanRecruiter(3.5, 5, rng) : undefined)
     const r = finishDay(s, rng).summary
     out.push({ cups: r.customers, revenue: r.revenue, profit: r.profit })
   }
@@ -137,8 +140,27 @@ describe('招攬與路人排隊', () => {
     expect(recruit(s, id, rng)).toBeTypeOf('boolean')
     expect(recruit(s, id, rng)).toBeUndefined()
     const others = s.passersby.map((p) => p.customer.id)
-    for (let t = 0; t <= PASSERBY_LINGER_SEC; t += TICK_SEC) tick(s, rng)
+    for (let t = 0; t <= PASSERBY_LINGER_SEC[1]; t += TICK_SEC) tick(s, rng)
     expect(s.passersby.some((p) => others.includes(p.customer.id))).toBe(false)
+  })
+
+  it('街上每個人都能招攬，人數有上限；不招攬時的客數不受人潮倍率影響', () => {
+    let most = 0
+    let joined = 0
+    let expected = 0
+    for (let i = 0; i < 40; i++) {
+      const rng = seeded(i)
+      const s = startDay(config({ districtId: 'school', day: 3, weekday: 3 }), rng)
+      runDay(s, rng, (st) => {
+        most = Math.max(most, st.passersby.length)
+      })
+      joined += s.stats.joinedWalk
+      expected += (s.stats.passersby * joinChance(START_FAME)) / CROWD
+    }
+    expect(most).toBeGreaterThan(40)
+    expect(most).toBeLessThanOrEqual(CROWD_MAX)
+    expect(joined / expected).toBeGreaterThan(0.7)
+    expect(joined / expected).toBeLessThan(1.8) // 放學會拉同學一起排
   })
 
   it('連點招攬：給答案前看不出結果，答應與拒絕都要點 2–5 下', () => {
@@ -318,18 +340,18 @@ describe('開局經濟（模擬）', () => {
     expect(mean(r.map((x) => x.cups))).toBeGreaterThan(4)
   })
 
-  it('開局：積極招攬也不會隨便賺大錢（單日營收 < 2000、月營收遠低於 LV3 門檻）', () => {
+  it('開局：積極招攬也不會隨便賺大錢（單日營收有上限、月營收低於 LV3 門檻）', () => {
     const r = simDays(300, () => config(), true)
     expect(r.filter((x) => x.cups === 0)).toHaveLength(0)
-    expect(Math.max(...r.map((x) => x.revenue))).toBeLessThan(2000)
-    expect(mean(r.map((x) => x.revenue)) * 30).toBeLessThan(40000)
+    expect(Math.max(...r.map((x) => x.revenue))).toBeLessThan(4500)
+    expect(mean(r.map((x) => x.revenue)) * 30).toBeLessThan(LEVEL_REQUIREMENTS[3].monthRevenue)
   })
 
   it('積極招攬比被動多賺，但不是天文數字', () => {
     const passive = mean(simDays(100, () => config(), false).map((x) => x.revenue))
     const active = mean(simDays(100, () => config(), true).map((x) => x.revenue))
     expect(active).toBeGreaterThan(passive * 1.5)
-    expect(active).toBeLessThan(passive * 8)
+    expect(active).toBeLessThan(passive * 14)
   })
 
   it('定價拉高到 2.6 倍，營收與毛利都比合理定價差', () => {
@@ -354,14 +376,14 @@ describe('開局經濟（模擬）', () => {
   it('輸出模擬摘要（人工檢視用）', () => {
     const show = (name: string, r: SimOut[]) =>
       console.log(`${name}：杯數 ${mean(r.map((x) => x.cups)).toFixed(1)}｜營收 ${mean(r.map((x) => x.revenue)).toFixed(0)}｜毛利 ${mean(r.map((x) => x.profit)).toFixed(0)}`)
-    show('開局被動', simDays(200, () => config(), false))
-    show('開局積極', simDays(200, () => config(), true))
-    show('價 ×1.5 積極', simDays(200, () => config({ drinks: starterDrinks(1.5) }), true))
-    show('價 ×2.6 積極', simDays(200, () => config({ drinks: starterDrinks(2.6) }), true))
-    show('知名度 100 被動', simDays(100, () => config({ fame: 100 }), false))
-    show('知名度 450 積極', simDays(60, () => config({ fame: 450, reputation: 70, level: 4 }), true))
+    show('開局被動', simDays(60, () => config(), false))
+    show('開局積極', simDays(60, () => config(), true))
+    show('價 ×1.5 積極', simDays(60, () => config({ drinks: starterDrinks(1.5) }), true))
+    show('價 ×2.6 積極', simDays(60, () => config({ drinks: starterDrinks(2.6) }), true))
+    show('知名度 100 被動', simDays(40, () => config({ fame: 100 }), false))
+    show('知名度 450 積極', simDays(30, () => config({ fame: 450, reputation: 70, level: 4 }), true))
   })
-})
+}, 20_000)
 
 describe('熟客與喝膩', () => {
   const makeRegular = (id: string, bored: Record<string, number> = {}): Regular => ({

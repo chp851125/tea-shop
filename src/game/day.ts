@@ -1,5 +1,8 @@
 import {
   CLOSE_HOUR,
+  CROWD,
+  CROWD_MAX,
+  CROWD_OPENING,
   DEFAULT_SERVICE_SEC,
   DEST_PER_FAME,
   JOIN_BASE,
@@ -279,7 +282,7 @@ export function recruitChance(fame: number, reputation: number, charm = 0, bonus
 /** 每秒路人數。 */
 export function passerRate(cfg: DayConfig, d: District, hour: number): number {
   const traffic = (MONTH_TRAFFIC[cfg.month] ?? 1) * WEATHER_TRAFFIC[cfg.weather] * (cfg.trafficMult ?? 1)
-  return (d.passersPerMinute * hourMult(d, hour) * traffic) / 60
+  return (d.passersPerMinute * CROWD * hourMult(d, hour) * traffic) / 60
 }
 
 /** 每秒專程客數（知名度帶來）。 */
@@ -298,6 +301,12 @@ function poisson(lambda: number, rng: Rng): number {
     p *= rng()
   } while (p > limit)
   return k - 1
+}
+
+/** 這位路人走完全程要多久。 */
+function lingerOf(rng: Rng): number {
+  const [lo, hi] = PASSERBY_LINGER_SEC
+  return Math.round(lo + rng() * (hi - lo))
 }
 
 /** 依地區與時段抽出客群。 */
@@ -429,10 +438,13 @@ export function startDay(base: DayConfig, rng: Rng): DayState {
     hourWeightSum: weightSum,
   }
   // 開店時街上已經有人在走，一開門就能招攬
-  const strolling = poisson(passerRate(state.config, district, OPEN_HOUR) * PASSERBY_LINGER_SEC, rng)
+  const [fastest, slowest] = PASSERBY_LINGER_SEC
+  const strolling = clamp(poisson((passerRate(state.config, district, OPEN_HOUR) * (fastest + slowest)) / 2, rng), CROWD_OPENING, CROWD_MAX)
   for (let i = 0; i < strolling; i++) {
-    const customer = { ...makeCustomer(state, pickSegment(district, OPEN_HOUR, rng, state.config.segmentBoost), 'walk', rng), arrivedAt: -Math.floor(rng() * PASSERBY_LINGER_SEC) }
-    state.passersby.push({ customer, expiresAt: customer.arrivedAt + PASSERBY_LINGER_SEC })
+    const customer = makeCustomer(state, pickSegment(district, OPEN_HOUR, rng, state.config.segmentBoost), 'walk', rng)
+    const linger = lingerOf(rng)
+    const arrivedAt = -Math.floor(rng() * linger)
+    state.passersby.push({ customer: { ...customer, arrivedAt }, expiresAt: arrivedAt + linger })
     state.stats.passersby++
   }
   if (district.hasRegulars) {
@@ -509,12 +521,12 @@ export function tick(s: DayState, rng: Rng): DayState {
     for (let i = 0; i < n; i++) {
       s.stats.passersby++
       const c = makeCustomer(s, pickSegment(d, hour, rng, cfg.segmentBoost), 'walk', rng)
-      if (rng() < joinChance(cfg.fame, cfg.joinBonus)) {
+      if (rng() < joinChance(cfg.fame, cfg.joinBonus) / CROWD) {
         s.stats.joinedWalk++
         comeIn(s, c)
         bringFriends(s, c, 'walk', rng)
-      } else {
-        s.passersby.push({ customer: c, expiresAt: s.now + PASSERBY_LINGER_SEC })
+      } else if (s.passersby.length < CROWD_MAX) {
+        s.passersby.push({ customer: c, expiresAt: s.now + lingerOf(rng) })
       }
     }
     // 專程客
