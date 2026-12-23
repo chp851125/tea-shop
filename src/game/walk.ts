@@ -22,10 +22,13 @@ export function findRoute(from: NodeId, to: NodeId): NodeId[] {
   return walk(from, null) ?? [from]
 }
 
-/** 每個人走自己的一條線，分散在整個人行道的寬度上。 */
-const lane = (id: number): Point => [((id * 5) % 7) * 2 - 6, ((id * 4) % 9) * 4 - 16]
-const shift = (p: Point, o: Point): Point => [p[0] + o[0], p[1] + o[1]]
-const places = (nodes: readonly NodeId[], id: number) => nodes.map((n) => shift(WALK_NODES[n], lane(id)))
+/** 每個人走自己的一條線（−1 到 1），分散在整個廣場的寬度上。 */
+const lane = (id: number) => ((id * 0.618034) % 1) * 2 - 1
+const places = (nodes: readonly NodeId[], id: number) =>
+  nodes.map((n): Point => {
+    const { at, spread } = WALK_NODES[n]
+    return [at[0] + spread[0] * lane(id), at[1] + spread[1] * lane(id)]
+  })
 
 export interface Spot {
   at: Point

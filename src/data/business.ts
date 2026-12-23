@@ -34,10 +34,10 @@ export const WALKAWAY_SEC = 30
 export const PASSERBY_LINGER_SEC = 5400
 
 /** 趕路的行人：只讓街上熱鬧，招攬不了，不影響生意。人數 = 可招攬路人的幾倍、走完全程的秒數、同時最少與最多幾人 */
-export const HURRY_RATIO = 3
+export const HURRY_RATIO = 7
 export const HURRY_SEC = 3000
-export const HURRY_MIN = 12
-export const HURRY_MAX = 45
+export const HURRY_MIN = 36
+export const HURRY_MAX = 90
 
 /** 路人自己排隊的機率 = JOIN_BASE + JOIN_FAME_MAX × 知名度 /（知名度 + JOIN_FAME_HALF） */
 export const JOIN_BASE = 0.08

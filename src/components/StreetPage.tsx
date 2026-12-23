@@ -433,7 +433,7 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
         <div className="map-wrap">
           <div className={`map${night ? ' night' : ''}`} style={bgOk ? { backgroundImage: `url(${artUrl(`backgrounds/${districtId}`)})` } : undefined}>
             <MapShop tier={shopTier} name={shopName} />
-            {bgOk && OCCLUDERS.map((o, i) => (
+            {bgOk && OCCLUDERS[districtId].map((o, i) => (
               <div key={`occ${i}`} className="map-front" style={{ zIndex: o.base, backgroundImage: `url(${artUrl(`backgrounds/${districtId}`)})`, clipPath: `polygon(${o.shape.map(([x, y]) => `${(x / MAP_W) * 100}% ${(y / MAP_H) * 100}%`).join(', ')})` }} />
             ))}
             {STAFF_SPOTS.map((spot, i) => (

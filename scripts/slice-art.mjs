@@ -67,7 +67,7 @@ const SHEETS = [
   ['events-04', 'events', ['club_show', 'rush_order', 'payday', 'air_alert', 'line_stop', 'safety_week'], 256, [4, 2]],
   ['icons', 'ui', ['mix', 'price', 'staff', 'shop', 'settings', 'report', 'save', 'trophy', 'coin'], 128],
 ]
-const BACKGROUNDS = { 'bg-residential': 'residential', 'bg-school': 'school', 'bg-business': 'business', 'bg-industrial': 'industrial' }
+const BACKGROUNDS = { 'bg-residential-wide': 'residential', 'bg-school-wide': 'school', 'bg-business-wide': 'business', 'bg-industrial-wide': 'industrial' }
 
 // ---------- 去背 ----------
 const KEY = [254, 2, 254]
