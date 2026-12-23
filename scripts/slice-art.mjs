@@ -21,6 +21,7 @@ const ING = [
   ['longan', 'sago', 'sesame', 'ice_cream', 'sea_salt', 'vanilla', 'matcha', 'orchid', 'brandy'],
   ['garlic', 'cheese_foam', 'water', 'black_tea', 'green_tea', 'milk_tea', 'coffee', 'douhua', 'barley_tea'],
   ['oolong', 'qing_tea', 'tieguanyin'],
+  ['marble_soda', 'popping_candy', 'salt_plum', 'maltose'],
 ]
 const CUST = [
   ['kid', 'high_schooler', 'college_student', 'office_worker'],
@@ -28,7 +29,12 @@ const CUST = [
   ['grandma', 'fitness_coach', 'dieter', 'delivery_rider'],
   ['night_nurse', 'ball_uncle', 'food_blogger', 'ant_man'],
   ['house_husband', 'new_dad', 'yoga_auntie'],
+  ['exam_student', 'varsity_player', 'dance_club', 'esports_kid'],
+  ['teacher', 'pickup_dad', 'forklift', 'welder'],
+  ['trucker', 'line_lead', 'qc', 'canteen'],
 ]
+/** 背影原圖朝右的客人：切圖時左右翻面，讓所有背影都朝左 */
+const FLOP = new Set(['exam_student', 'teacher', 'night_nurse'])
 const EMPLOYEES = [
   'lin_xiaotang', 'chen_yaqing', 'huang_meifeng', 'zhang_yutong', 'wu_peishan', 'cai_xinyi', 'xu_jialing', 'zheng_xinyan', 'liu_jingyi', 'qiu_kexin',
   'wang_dawei', 'li_junhong', 'zhao_zhihao', 'sun_bohan', 'zhou_zirui', 'xiao_chengen', 'xie_zonghan', 'hong_haoran', 'zhong_guohua', 'guo_shengwen',
@@ -37,18 +43,31 @@ const EMPLOYEES = [
 /** [來源檔, 輸出資料夾, id 清單, 輸出最長邊, 強制格狀 [欄, 列]（空白帶切不開的合圖）] */
 const SHEETS = [
   ...ING.map((ids, i) => [`ingredients-${String(i + 1).padStart(2, '0')}`, 'ingredients', ids, 192]),
-  ...CUST.map((ids, i) => [`customers-${String(i + 1).padStart(2, '0')}`, 'customers', ids, 480, i === 2 ? [4, 1] : undefined]),
+  ...CUST.map((ids, i) => [`customers-${String(i + 1).padStart(2, '0')}`, 'customers', ids, 480, i === 2 || i > 4 ? [4, 1] : undefined]),
+  ...CUST.map((ids, i) => [`customers-back-${String(i + 1).padStart(2, '0')}`, 'customers-back', ids, 480, i === 2 ? { cuts: [361, 665, 973] } : [ids.length, 1]]),
   ['cups', 'cups', ['tall', 'blended', 'slush', 'hot', 'lid', 'straw'], 384, [6, 1]],
   ['toppings', 'toppings', ['tapioca_pearl', 'boba', 'nata_de_coco', 'grass_jelly', 'pudding', 'red_bean', 'taro_ball', 'sweet_potato_ball', 'cheese_foam'], 256],
   ['equipment-basic', 'equipment', ['mixer-1', 'mixer-2', 'mixer-3', 'shaker-1', 'shaker-2', 'shaker-3', 'sealer-1', 'sealer-2', 'sealer-3', 'register-1', 'register-2', 'register-3'], 256, [3, 4]],
   // 制服人物手臂相連，空白帶切不開：以 1344 寬原圖的人物間隙手動指定切線
   ['uniforms', 'uniforms', ['1', '2', '3', '4', '5'], 480, { cuts: [300, 545, 790, 1030] }],
   ['shops', 'shops', ['1', '2', '3', '4', '5'], 480],
+  ['shops-iso', 'shops-iso', ['1', '2', '3', '4', '5'], 480, { cuts: [243, 461, 741, 1032] }],
   ['marketing', 'marketing', ['mascot', 'truck', 'signboard', 'flyer', 'tasting_stall', 'stamp_card'], 256],
   ['items', 'items', ['energy_drink', 'massage_chair', 'cold_medicine', 'lucky_charm', 'staff_snack', 'textbook', 'lucky_cat', 'umbrella'], 192],
+  ['items-02', 'items', ['herbal_patch', 'focus_tea', 'charm_balm', 'ice_pack', 'flyer_pack', 'street_banner', 'clean_kit', 'soft_apron', 'silver_bell', 'spa_ticket', 'herbal_tea', 'care_kit'], 192, [4, 3]],
+  ['marketing-02', 'marketing', ['half_price', 'discount', 'online_ad', 'influencer', 'sponsor'], 256, [5, 1]],
+  ['maintenance', 'maintenance', ['cleaning', 'fire', 'security', 'repair', 'water', 'pest', 'aircon', 'insurance'], 192, [4, 2]],
+  ['weather', 'weather', ['sunny', 'cloudy', 'rainy'], 128, [3, 1]],
+  ['contests', 'contests', ['service', 'hygiene', 'summer_ice', 'creative', 'winter_hot', 'grand'], 192, [3, 2]],
+  ['toolbar', 'ui', ['book', 'marketing', 'interview', 'backpack'], 128, [4, 1]],
+  ['events-01', 'events', ['water_outage', 'power_outage', 'price_hike', 'cold_snap', 'heat_wave', 'typhoon', 'inspection', 'fire'], 256, [4, 2]],
+  // 這兩張原圖在圖案下方多畫了中文字：只取圖案的高度範圍
+  ['events-02', 'events', ['theft', 'breakdown', 'construction', 'influencer_visit', 'tv_interview', 'rude_customer', 'group_order', 'fair'], 256, { cols: 4, rows: [[60, 314], [400, 656]] }],
+  ['events-03', 'events', ['food_news', 'rival_sale', 'poach', 'staff_leave', 'school_opening', 'sports_day', 'field_trip', 'health_week'], 256, { cols: 4, rows: [[60, 314], [400, 656]] }],
+  ['events-04', 'events', ['club_show', 'rush_order', 'payday', 'air_alert', 'line_stop', 'safety_week'], 256, [4, 2]],
   ['icons', 'ui', ['mix', 'price', 'staff', 'shop', 'settings', 'report', 'save', 'trophy', 'coin'], 128],
 ]
-const BACKGROUNDS = { 'bg-residential': 'residential', 'bg-school': 'school', 'bg-business': 'business', 'bg-industrial': 'industrial' }
+const BACKGROUNDS = { 'bg-residential-wide': 'residential', 'bg-school-wide': 'school', 'bg-business-wide': 'business', 'bg-industrial-wide': 'industrial' }
 
 // ---------- 去背 ----------
 const KEY = [254, 2, 254]
@@ -74,7 +93,7 @@ function keyOut(data, w, h) {
 }
 
 /** 去紫邊的分類：主體本身沒有洋紅色的圖。 */
-const DESPILL = new Set(['shops', 'customers', 'uniforms'])
+const DESPILL = new Set(['shops', 'shops-iso', 'customers', 'customers-back', 'uniforms'])
 
 /** 透明邊緣往內 3 px 的殘留洋紅染色改成中性色（細桿子、輪廓線最明顯）。 */
 function despillEdges(rgba, w, h) {
@@ -168,10 +187,10 @@ function dropSpecks(rgba, w, box) {
   }
 }
 
-async function cropSave(rgba, w, h, box, file, maxSide, clean) {
+async function cropSave(rgba, w, h, box, file, maxSide, clean, flop = false) {
   if (clean) dropSpecks(rgba, w, box)
   const img = sharp(rgba, { raw: { width: w, height: h, channels: 4 } }).extract({ left: box.x0, top: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0 })
-  const trimmed = await img.png().toBuffer()
+  const trimmed = await img.flop(flop).png().toBuffer()
   await sharp(trimmed)
     .trim({ threshold: 8 })
     .resize({ width: maxSide, height: maxSide, fit: 'inside', withoutEnlargement: true })
@@ -193,6 +212,9 @@ async function main() {
       const xs = [0, ...forceGrid.cuts.map((c) => Math.round((c * w) / 1344)), w]
       boxes = xs.slice(0, -1).map((x0, i) => ({ x0, x1: xs[i + 1], y0: 0, y1: h }))
       how = '手動切線'
+    } else if (forceGrid && forceGrid.rows) {
+      boxes = forceGrid.rows.flatMap(([y0, y1]) => gridBoxes(w, h, forceGrid.cols, 1).map((b) => ({ ...b, y0, y1 })))
+      how = '指定列高'
     } else if (forceGrid && forceGrid[1] === 1) {
       // 單列合圖：整張當一列，只沿欄方向找空白帶（避開殘留雜點造成的假分列）；數量不符才退回均分
       const colCount = new Array(w).fill(0)
@@ -219,7 +241,7 @@ async function main() {
       }
     }
     fs.mkdirSync(path.join(OUT, dir), { recursive: true })
-    for (let i = 0; i < ids.length; i++) await cropSave(rgba, w, h, boxes[i], path.join(OUT, dir, `${ids[i]}.webp`), maxSide, Boolean(forceGrid && forceGrid.cuts))
+    for (let i = 0; i < ids.length; i++) await cropSave(rgba, w, h, boxes[i], path.join(OUT, dir, `${ids[i]}.webp`), maxSide, Boolean(forceGrid && forceGrid.cuts), dir === 'customers-back' && FLOP.has(ids[i]))
     console.log(`${name} → ${dir}/ ${ids.length} 張（${how}）`)
   }
   // 員工立繪（單張）

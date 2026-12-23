@@ -7,7 +7,7 @@ const outside = ([x, y]: readonly [number, number]) => x < 0 || x > MAP_W || y <
 describe('街景走路路線', () => {
   it('每個節點都走得到店門口，出入口都在畫面外', () => {
     for (const n of Object.keys(WALK_NODES) as NodeId[]) expect(findRoute(n, 'door').at(-1)).toBe('door')
-    for (const g of GATES) expect(outside(WALK_NODES[g])).toBe(true)
+    for (const g of GATES) expect(outside(WALK_NODES[g].at)).toBe(true)
   })
 
   it('路人從畫面外進來、走到畫面外，中途不會瞬移', () => {

@@ -12,16 +12,8 @@ export function equipmentArtPath(id: string, tier: number): string {
   return id === 'uniform' ? `uniforms/${tier}` : `equipment/${id}-${tier}`
 }
 
-/** 商店道具 id → 道具圖 id。美術畫了 8 件，與資料檔的道具不完全一一對應，沒有圖的道具維持無圖示。 */
-export const ITEM_ART: Readonly<Record<string, string>> = {
-  energy_drink: 'energy_drink',
-  spa_ticket: 'massage_chair',
-  herbal_tea: 'cold_medicine',
-  care_kit: 'cold_medicine',
-  sample_tray: 'staff_snack',
-  recipe_notes: 'textbook',
-  lucky_cat: 'lucky_cat',
-}
+/** 圖檔名與道具 id 不同的道具 */
+const ITEM_ART: Readonly<Record<string, string>> = { sample_tray: 'staff_snack', recipe_notes: 'textbook' }
 
-/** 行銷 id → 圖（吉祥物、宣傳車、看板、傳單、試喝攤、集點卡）。 */
-export const MARKETING_ART: ReadonlySet<string> = new Set(['mascot', 'truck', 'signboard', 'flyer', 'tasting_stall', 'stamp_card'])
+/** 商店道具圖。 */
+export const itemArtPath = (id: string): string => `items/${ITEM_ART[id] ?? id}`

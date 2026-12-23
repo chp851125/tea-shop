@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ITEM_ART, equipmentArtPath } from '../art/paths'
+import { equipmentArtPath, itemArtPath } from '../art/paths'
 import { Art } from './Art'
 import { CUSTOMER_SEGMENTS } from '../data/customers'
 import { EQUIPMENT, ITEM_CATEGORY_LABEL, SHOP_ITEMS, SURVEY_COST, SURVEY_REVEAL_COUNT } from '../data/economy'
@@ -123,7 +123,7 @@ export default function ShopPage({ districtId, wallet, shop, level, month, onCha
               {items.map((it) => (
                 <div key={it.id} className="shop-card">
                   <div className="shop-name">
-                    {ITEM_ART[it.id] && <Art path={`items/${ITEM_ART[it.id]}`} className="shop-icon" />}
+                    <Art path={itemArtPath(it.id)} className="shop-icon" />
                     {it.name}
                   </div>
                   <div className="shop-sub">

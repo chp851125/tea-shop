@@ -3,7 +3,6 @@ import { CLEAN_BASE_DECAY, CLEAN_PER_VISITOR, MAINTENANCE, MARKETING, MAX_MARKET
 import type { Wallet } from '../game/finance'
 import type { EventView } from '../game/events'
 import { overuseStrength, planCost, toggleMaintenance, toggleMarketing, type Plan, type PlanResult } from '../game/marketing'
-import { MARKETING_ART } from '../art/paths'
 import { Art } from './Art'
 import './MarketingPage.css'
 
@@ -49,7 +48,7 @@ export default function MarketingPage({ plan, onChange, cleanliness, wallet, loc
       {event && (
         <div className={`mk-event ${event.kind}`}>
           <b>
-            {event.icon} 今日事件：{event.name}
+            <Art path={`events/${event.id}`} className="mk-icon" fallback={event.icon} /> 今日事件：{event.name}
           </b>
           　{event.text}
           {event.guards.length > 0 && <div>相關維護：{event.guards.map((g) => `${g.name}${g.on ? ' ✓' : ''}`).join('、')}（卡片上有 ⚡ 標記）</div>}
@@ -69,7 +68,7 @@ export default function MarketingPage({ plan, onChange, cleanliness, wallet, loc
           return (
             <div key={m.id} className={`mk-card${on ? ' on' : ''}`}>
               <div className="mk-name">
-                {MARKETING_ART.has(m.id) && <Art path={`marketing/${m.id}`} className="mk-icon" />}
+                <Art path={`marketing/${m.id}`} className="mk-icon" />
                 {m.name} <span className="mk-cost">{money(m.cost)}／日</span>
               </div>
               <div className="mk-line">✔ {m.effect}</div>
@@ -91,6 +90,7 @@ export default function MarketingPage({ plan, onChange, cleanliness, wallet, loc
           return (
             <div key={m.id} className={`mk-card${on ? ' on' : ''}${m.ready ? '' : ' off'}`}>
               <div className="mk-name">
+                <Art path={`maintenance/${m.id}`} className="mk-icon" />
                 {m.name} <span className="mk-cost">{money(m.cost)}／日</span>
                 {event?.guards.some((g) => g.id === m.id) && <span title="今天的事件與這項維護有關"> ⚡</span>}
               </div>

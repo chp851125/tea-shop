@@ -5,6 +5,7 @@ import { ANNUAL_NAMES, CONTESTS, MONTH_FIRST_REWARD, RIVALS, type AnnualId } fro
 import { achievementCounts, rewardText, ruleProgress, snapshotOf, stampText, yearOf, type ContestResult, type HonorState } from '../game/honors'
 import type { HiredStaff } from '../game/interview'
 import type { DayRecord } from '../game/report'
+import { Art } from './Art'
 import './AchievementsPage.css'
 
 interface Props {
@@ -137,7 +138,7 @@ export default function AchievementsPage({ districtId, cleared, honors, history,
           <div className="ac-contests">
             {CONTESTS.map((c) => (
               <div key={c.id} className="ac-contest">
-                <h4>{c.icon} {c.name}</h4>
+                <h4><Art path={`contests/${c.id}`} className="ac-cup" fallback={c.icon} /> {c.name}</h4>
                 <div className="dim">評比期間 {monthsText(c.months)}，{c.months[c.months.length - 1]} 月底結算</div>
                 <div>{c.desc}</div>
                 <div className="dim">冠軍 {rewardText(c.champion)}；亞軍 {rewardText(c.runnerUp)}</div>

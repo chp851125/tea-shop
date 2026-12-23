@@ -30,3 +30,4 @@
 .honor-dialog { width: min(560px, 94vw); max-height: 85vh; overflow: auto; }
 .honor-dialog .hd-board, .honor-dialog .hd-result { margin: 6px 0; padding: 6px 8px; background: #f7efe2; border-radius: 6px; font-size: 14px; }
 .honor-dialog .hd-absent { font-size: 13px; margin: 4px 0; }
+.ac-cup { width: 44px; height: 44px; object-fit: contain; vertical-align: middle; }
