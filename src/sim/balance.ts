@@ -7,10 +7,11 @@ import { BASE_TEAS, INGREDIENTS } from '../data/ingredients'
 import { MAX_LEVEL } from '../data/levels'
 import { MAX_MARKETING } from '../data/marketing'
 import { MAX_STAFF } from '../data/recruit'
+import { humanRecruiter } from './player'
 import { SUGAR_LEVELS, type Portion, type SugarLevel } from '../data/scoring'
 import { CLASSIC_RECIPES } from '../data/recipes'
 import { nextDate } from '../game/calendar'
-import { cupsOf, finishDay, recruit, startDay, tick, type DayState, type Order } from '../game/day'
+import { cupsOf, finishDay, startDay, tick, type DayState, type Order } from '../game/day'
 import { createDrink, isOnSale, listBlock, maxListed, recordRating, setListed, suggestedPrice, type Drink } from '../game/drinks'
 import { applyEventMods, applyStaffEvent, eventMods, resolveToday, rollEvent } from '../game/events'
 import { dailyFees, pay, settleWallet } from '../game/finance'
@@ -100,8 +101,9 @@ export interface SimOptions {
 // ---------- 打法參數 ----------
 
 interface Profile {
-  /** 每位路人被玩家點擊招攬的機率 */
-  clickRate: number
+  /** 招攬手速：每幾個現實秒說服一位路人；店裡幾人時先停手 */
+  pace: number
+  maxQueue: number
   /** 現金低於「當日固定支出 × 此倍數 + 底」不亂花 */
   reserveDays: number
   /** 招牌、價格是否精算 */
@@ -109,9 +111,9 @@ interface Profile {
 }
 
 const PROFILES: Readonly<Record<StrategyId, Profile>> = {
-  chaos: { clickRate: 0.1, reserveDays: 0, smart: false },
-  normal: { clickRate: 0.45, reserveDays: 8, smart: false },
-  optimal: { clickRate: 0.9, reserveDays: 3, smart: true },
+  chaos: { pace: 40, maxQueue: 12, reserveDays: 0, smart: false },
+  normal: { pace: 8, maxQueue: 6, reserveDays: 8, smart: false },
+  optimal: { pace: 3.5, maxQueue: 5, reserveDays: 3, smart: true },
 }
 
 // ---------- 模擬狀態 ----------
@@ -587,14 +589,10 @@ function playDay(sim: Sim): { record: ReturnType<typeof buildDayRecord>; orders:
     rng,
   )
   // 營業：玩家會點擊招攬路人
-  const seen = new Set<number>()
+  const solicit = humanRecruiter(profile.pace, profile.maxQueue, rng)
   while (s.now < s.endSec) {
     tick(s, rng)
-    for (const p of [...s.passersby]) {
-      if (seen.has(p.customer.id)) continue
-      seen.add(p.customer.id)
-      if (rng() < profile.clickRate) recruit(s, p.customer.id, rng)
-    }
+    solicit(s)
   }
   tick(s, rng)
   const res = finishDay(s, rng)

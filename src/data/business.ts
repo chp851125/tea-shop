@@ -30,14 +30,17 @@ export const WALKAWAY_SEC = 30
 
 // ---------- 路人與排隊 ----------
 
-/** 路人走過店門口停留（可被招攬）的秒數 */
-export const PASSERBY_LINGER_SEC = 5400
-
-/** 趕路的行人：只讓街上熱鬧，招攬不了，不影響生意。人數 = 可招攬路人的幾倍、走完全程的秒數、同時最少與最多幾人 */
-export const HURRY_RATIO = 7
-export const HURRY_SEC = 3000
-export const HURRY_MIN = 36
-export const HURRY_MAX = 90
+/** 路人走過街上（可被招攬）的秒數：每人不同，走得快或慢 */
+export const PASSERBY_LINGER_SEC: readonly [number, number] = [3000, 5400]
+/**
+ * 街上人潮倍率：每個路過的人都能招攬，但路人自己排隊的機率除以同一倍數，
+ * 所以不招攬的生意不變，多出來的客人要靠玩家自己去點。
+ */
+export const CROWD = 9
+/** 開店時街上至少有幾位路人 */
+export const CROWD_OPENING = 24
+/** 街上同時最多幾位路人（畫面與手速的上限） */
+export const CROWD_MAX = 90
 
 /** 路人自己排隊的機率 = JOIN_BASE + JOIN_FAME_MAX × 知名度 /（知名度 + JOIN_FAME_HALF） */
 export const JOIN_BASE = 0.08
