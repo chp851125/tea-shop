@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { itemArtPath } from '../art/paths'
 import { ITEM_CATEGORY_LABEL } from '../data/economy'
 import type { HiredStaff } from '../game/interview'
 import { backpack, itemById, itemReady, useItem, type ShopState } from '../game/shop'
 import { isStaffItem, nameOf, needsTarget, useStaffItem } from '../game/staff'
+import { Art } from './Art'
 import './ShopPage.css'
 
 interface Props {
@@ -49,6 +51,7 @@ export default function BackpackPage({ shop, staff, onChange, onStaffChange }: P
           {list.map(({ item, count }) => (
             <div key={item.id} className="shop-card">
               <div className="shop-name">
+                <Art path={itemArtPath(item.id)} className="shop-icon" />
                 {item.name}　×{count}
               </div>
               <div className="shop-sub">

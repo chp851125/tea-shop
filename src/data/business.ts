@@ -31,7 +31,13 @@ export const WALKAWAY_SEC = 30
 // ---------- 路人與排隊 ----------
 
 /** 路人走過店門口停留（可被招攬）的秒數 */
-export const PASSERBY_LINGER_SEC = 3600
+export const PASSERBY_LINGER_SEC = 5400
+
+/** 趕路的行人：只讓街上熱鬧，招攬不了，不影響生意。人數 = 可招攬路人的幾倍、走完全程的秒數、同時最少與最多幾人 */
+export const HURRY_RATIO = 3
+export const HURRY_SEC = 3000
+export const HURRY_MIN = 12
+export const HURRY_MAX = 45
 
 /** 路人自己排隊的機率 = JOIN_BASE + JOIN_FAME_MAX × 知名度 /（知名度 + JOIN_FAME_HALF） */
 export const JOIN_BASE = 0.08
@@ -61,6 +67,11 @@ export const RECRUIT_FAME_MAX = 0.2
 export const RECRUIT_FAME_HALF = 400
 export const RECRUIT_REP_MAX = 0.1
 export const RECRUIT_PER_CHARM = 0.02
+
+/** 一位路人要點幾下才會給答案（最少、最多）；答應或拒絕要點到最後才知道 */
+export const RECRUIT_CLICKS: readonly [number, number] = [2, 5]
+/** 還在猶豫時說的話：答應或拒絕的人說的都一樣，看不出結果 */
+export const RECRUIT_HESITATE: readonly string[] = ['嗯？', '什麼店？', '有賣什麼？', '我想想…', '這樣啊…', '新開的嗎？', '現在嗎？']
 
 // ---------- 天氣、月份係數 ----------
 

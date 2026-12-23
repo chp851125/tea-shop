@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { RECRUIT_MIN, START_FAME, START_REPUTATION } from '../data/business'
-import { startDay, runDay, finishDay, recruit, recruitChance, joinChance, tick, type DayConfig, type Regular } from './day'
+import { PASSERBY_LINGER_SEC, RECRUIT_MIN, START_FAME, START_REPUTATION, TICK_SEC } from '../data/business'
+import { startDay, runDay, finishDay, pitch, recruit, recruitChance, joinChance, tick, type DayConfig, type Regular } from './day'
 import { createDrink, type Drink } from './drinks'
 import { DEFAULT_MIX, type MixState } from './mixing'
 import { appraise, buildMenu, buyProbability } from './order'
@@ -137,8 +137,30 @@ describe('招攬與路人排隊', () => {
     expect(recruit(s, id, rng)).toBeTypeOf('boolean')
     expect(recruit(s, id, rng)).toBeUndefined()
     const others = s.passersby.map((p) => p.customer.id)
-    for (let i = 0; i < 6; i++) tick(s, rng) // 60 秒 > 停留 40 秒
+    for (let t = 0; t <= PASSERBY_LINGER_SEC; t += TICK_SEC) tick(s, rng)
     expect(s.passersby.some((p) => others.includes(p.customer.id))).toBe(false)
+  })
+
+  it('連點招攬：給答案前看不出結果，答應與拒絕都要點 2–5 下', () => {
+    const seen = { yes: new Set<number>(), no: new Set<number>() }
+    for (let i = 0; i < 60; i++) {
+      const rng = seeded(i)
+      const s = startDay(config(), rng)
+      runDay(s, rng, (st) => {
+        const p = st.passersby[0]
+        if (!p) return
+        let n = 1
+        let r = pitch(st, p.customer.id, rng)
+        while (r === 'thinking') {
+          n++
+          r = pitch(st, p.customer.id, rng)
+        }
+        seen[r!].add(n)
+        expect(pitch(st, p.customer.id, rng)).toBeUndefined()
+      })
+    }
+    expect([...seen.yes].sort()).toEqual([2, 3, 4, 5])
+    expect([...seen.no].sort()).toEqual([2, 3, 4, 5])
   })
 
   it('設定走路時間時，客人走到店裡才入隊，耐心從入隊起算', () => {

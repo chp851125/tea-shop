@@ -1,10 +1,11 @@
 import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
 import { artUrl } from '../art/paths'
-import { MAP_H, MAP_W, OCCLUDERS, PERSON_H, STAFF_SPOTS, type Point } from '../data/map'
-import { along, gateToDoor, leavePath, queueSpot, strollSpot, strollToDoor } from '../game/walk'
+import { MAP_H, MAP_W, OCCLUDERS, PERSON_H, PERSON_SCALE, STAFF_SPOTS, type Point } from '../data/map'
+import { along, gateToDoor, leavePath, queueSpot, strollSpot, strollToDoor, type Spot } from '../game/walk'
+import { hurriers } from '../game/crowd'
 import MapShop from './MapShop'
 import Portrait from './Portrait'
-import { PASSERBY_LINGER_SEC, WALKAWAY_SEC, WALK_IN_SEC } from '../data/business'
+import { PASSERBY_LINGER_SEC, RECRUIT_HESITATE, WALKAWAY_SEC, WALK_IN_SEC } from '../data/business'
 import { GRACE_DAYS } from '../data/economy'
 import { dailyFees, graceLeft, type Wallet } from '../game/finance'
 import { CUSTOMER_SEGMENTS } from '../data/customers'
@@ -17,7 +18,7 @@ import { FACTORY_DAYS } from '../data/factory'
 import { factoryDayOf, factoryLabel, upcomingFactoryPeriod } from '../game/factory'
 import { effectiveSpeed, formatClock, hourOf, isNight, stepsFor, type Speed } from '../game/clock'
 import type { EventedMods, EventView } from '../game/events'
-import { cupsOf, finishDay, recruit, rushNow, startDay, tick, type Customer, type DayState, type Order, type Regular } from '../game/day'
+import { cupsOf, finishDay, pitch, rushNow, startDay, tick, type Customer, type DayState, type Order, type Regular } from '../game/day'
 import type { DistrictId } from '../data/districts'
 import type { Drink, DrinkCategory } from '../game/drinks'
 import { buildMenu } from '../game/order'
@@ -29,7 +30,6 @@ import { Art, useArtOk } from './Art'
 import DailyReport from './DailyReport'
 import './StreetPage.css'
 
-const WEATHER_MARK: Record<Weather, string> = { sunny: '☀', cloudy: '☁', rainy: '☂' }
 const SEGMENT_NAME = new Map(CUSTOMER_SEGMENTS.map((s) => [s.id, s.name]))
 const POST_LABEL: { post: PostId; label: string }[] = [
   { post: 'order', label: '點單' },
@@ -43,10 +43,12 @@ const REACTION_MS = 1800
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 const pct = ([x, y]: Point) => ({ left: `${(x / MAP_W) * 100}%`, top: `${(y / MAP_H) * 100}%`, zIndex: Math.round(y) })
-const PERSON_STYLE = { height: `${(PERSON_H / MAP_H) * 100}%` }
+const personStyle = (segmentId = '') => ({ height: `${((PERSON_H * (PERSON_SCALE[segmentId] ?? 1)) / MAP_H) * 100}%` })
 
 interface Reaction {
   key: number
+  /** 誰說的：同一個人連點時，新的一句蓋掉舊的 */
+  who?: number
   at: Point
   text: string
   good: boolean
@@ -57,17 +59,27 @@ interface Actor {
   id: number
   segmentId: string
   at: Point
+  /** 畫背影 */
+  back: boolean
+  flip: boolean
   cls: string
   title: string
   onClick: () => void
   extra?: ReactNode
 }
 
+/** 走路的人：往上走看到背影。正面圖與背影圖都朝左，往右走時翻面。 */
+const facing = ({ at, left, up }: Spot) => ({ at, back: up, flip: up ? !left : left })
+/** 排隊的人背對畫面、面向櫃檯 */
+const inLine = (i: number) => ({ at: queueSpot(i), back: true, flip: true })
+
 /** 地圖上的人：有圖用立繪，缺圖用色塊。同一位客人用同一個 key，從路人走進隊伍時會滑過去。 */
 function Person({ a }: { a: Actor }) {
+  const backPath = `customers-back/${a.segmentId}`
+  const backOk = useArtOk(a.back ? backPath : undefined)
   return (
-    <button type="button" className={`person ${a.cls}`} style={{ ...pct(a.at), ...PERSON_STYLE }} title={a.title} aria-label={a.title} onClick={a.onClick}>
-      <Art path={`customers/${a.segmentId}`} className="person-img" fallback={<span className="person-block" />} />
+    <button type="button" className={`person ${a.cls}${a.flip ? ' flip' : ''}`} style={{ ...pct(a.at), ...personStyle(a.segmentId) }} title={a.title} aria-label={a.title} onClick={a.onClick}>
+      <Art path={backOk ? backPath : `customers/${a.segmentId}`} className="person-img" fallback={<span className="person-block" />} />
       {a.extra}
     </button>
   )
@@ -159,8 +171,9 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
   live.current = { active, phase, userSpeed, regulars, nextRegularId, date, weather, onDayFinished, onWorld, staff }
   useEffect(() => onPhase(phase), [phase, onPhase])
 
-  const addReaction = (at: Point, text: string, good = false) => {
-    reactionsRef.current.push({ key: keyRef.current++, at, text, good, born: performance.now() })
+  const addReaction = (at: Point, text: string, good = false, who?: number) => {
+    if (who !== undefined) reactionsRef.current = reactionsRef.current.filter((r) => r.who !== who)
+    reactionsRef.current.push({ key: keyRef.current++, who, at, text, good, born: performance.now() })
   }
 
   const closeDay = (s: DayState) => {
@@ -241,18 +254,19 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
     setPhase('before')
   }
 
-  const doRecruit = (id: number, at: Point) => {
+  const doPitch = (id: number, at: Point) => {
     const s = dayRef.current
     if (!s || !live.current.active) return
     const who = s.passersby.find((p) => p.customer.id === id)?.customer
     const coming = new Set(s.approaching.map((a) => a.customer.id))
-    const ok = recruit(s, id, Math.random)
-    if (who && ok) {
+    const res = pitch(s, id, Math.random)
+    if (who && res === 'yes') {
       // 他（和他拉來的同學）從現在的位置走過來
       const path = strollToDoor(id, strollProgress(who, s.now + carryRef.current))
       for (const a of s.approaching) if (!coming.has(a.customer.id)) walkFromRef.current.set(a.customer.id, path)
-    } else if (who) declinedRef.current.push(who)
-    if (ok !== undefined) addReaction(at, ok ? '好啊！' : '不用了', ok)
+    } else if (who && res === 'no') declinedRef.current.push(who)
+    if (res === 'thinking') addReaction(at, RECRUIT_HESITATE[Math.floor(Math.random() * RECRUIT_HESITATE.length)], false, id)
+    else if (res) addReaction(at, res === 'yes' ? '好啊！' : '不用了', res === 'yes', id)
     redraw()
   }
 
@@ -286,31 +300,43 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
   // ---------- 地圖上的人 ----------
   const actors: Actor[] = []
   if (s && phase === 'open') {
+    for (const h of hurriers(s, nowF)) {
+      const f = facing(strollSpot(h.id, h.progress))
+      actors.push({ id: h.id, segmentId: h.segmentId, ...f, cls: 'hurry', title: `${SEGMENT_NAME.get(h.segmentId)}：趕著走`, onClick: () => addReaction(f.at, '趕時間！', false, h.id) })
+    }
     for (const p of s.passersby) {
       const c = p.customer
-      const { at, left: facingLeft } = strollSpot(c.id, strollProgress(c, nowF))
-      actors.push({ id: c.id, segmentId: c.segmentId, at, cls: `passer${facingLeft ? ' flip' : ''}`, title: `${c.name}：點擊招攬`, onClick: () => doRecruit(c.id, at) })
+      const f = facing(strollSpot(c.id, strollProgress(c, nowF)))
+      actors.push({
+        id: c.id,
+        segmentId: c.segmentId,
+        ...f,
+        cls: `passer${p.pitch ? ' asked' : ''}`,
+        title: p.pitch ? `${c.name}：還在考慮，再多點幾下` : `${c.name}：連點招攬`,
+        onClick: () => doPitch(c.id, f.at),
+        // 每點一下換 key，讓他跳一下
+        extra: p.pitch && <span key={p.pitch.clicks} className="thinking">…</span>,
+      })
     }
     for (const c of declinedRef.current) {
       const p = strollProgress(c, nowF)
       if (p >= 1) continue
-      const { at, left: facingLeft } = strollSpot(c.id, p)
-      actors.push({ id: c.id, segmentId: c.segmentId, at, cls: `declined${facingLeft ? ' flip' : ''}`, title: `${c.name}：剛剛拒絕了`, onClick: () => {} })
+      actors.push({ id: c.id, segmentId: c.segmentId, ...facing(strollSpot(c.id, p)), cls: 'declined', title: `${c.name}：剛剛拒絕了`, onClick: () => {} })
     }
     const offset = s.serving ? 1 : 0
     // 正走過來的客人：沿人行道走到店門口，再走到隊伍尾端
     s.approaching.forEach((a, i) => {
       const c = a.customer
       const tail = queueSpot(Math.min(s.queue.length + offset + i, MAX_QUEUE_SHOWN - 1))
-      const { at, left: facingLeft } = along([...(walkFromRef.current.get(c.id) ?? gateToDoor(c.id)), tail], (nowF - a.startedAt) / (a.until - a.startedAt))
-      actors.push({ id: c.id, segmentId: c.segmentId, at, cls: `coming${facingLeft ? ' flip' : ''}`, title: `${c.name}${c.source === 'regular' ? '（熟客）' : ''}：正走過來`, onClick: () => setSelected(c.id) })
+      const spot = along([...(walkFromRef.current.get(c.id) ?? gateToDoor(c.id)), tail], (nowF - a.startedAt) / (a.until - a.startedAt))
+      actors.push({ id: c.id, segmentId: c.segmentId, ...facing(spot), cls: 'coming', title: `${c.name}${c.source === 'regular' ? '（熟客）' : ''}：正走過來`, onClick: () => setSelected(c.id) })
     })
     s.queue.slice(0, MAX_QUEUE_SHOWN - offset).forEach((c, i) => {
       const wait = clamp01((nowF - c.arrivedAt) / c.patience)
       actors.push({
         id: c.id,
         segmentId: c.segmentId,
-        at: queueSpot(i + offset),
+        ...inLine(i + offset),
         cls: `q${selected === c.id ? ' sel' : ''}`,
         title: `${c.name}${c.source === 'regular' ? '（熟客）' : ''}｜耐心 ${Math.round((1 - wait) * 100)}%`,
         onClick: () => setSelected(c.id),
@@ -327,7 +353,7 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
       actors.push({
         id: c.id,
         segmentId: c.segmentId,
-        at: queueSpot(0),
+        ...inLine(0),
         cls: `q serving${selected === c.id ? ' sel' : ''}`,
         title: `${c.name}（點擊看評分）`,
         onClick: () => setSelected(c.id),
@@ -343,12 +369,12 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
     }
     for (const o of exits) {
       if (s.serving?.customer.id === o.customerId) continue
-      const { at, left: facingLeft } = along(leavePath(o.customerId, queueSpot(0)), gone(o.at + s.serviceSec))
+      const spot = along(leavePath(o.customerId, queueSpot(0)), gone(o.at + s.serviceSec))
       actors.push({
         id: o.customerId,
         segmentId: o.segmentId,
-        at,
-        cls: `exit${facingLeft ? ' flip' : ''}${selected === o.customerId ? ' sel' : ''}`,
+        ...facing(spot),
+        cls: `exit${selected === o.customerId ? ' sel' : ''}`,
         title: `${o.name} ${o.overall} 分（點擊看評語）`,
         onClick: () => setSelected(o.customerId),
         extra: (
@@ -363,12 +389,12 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
     for (const l of leavers) {
       if (s.serving?.customer.id === l.customerId) continue
       const from = queueSpot(l.reason === 'noBuy' ? 0 : Math.min(l.queueIndex + 1, MAX_QUEUE_SHOWN - 1))
-      const { at, left: facingLeft } = along(leavePath(l.customerId, from), gone(l.from))
+      const spot = along(leavePath(l.customerId, from), gone(l.from))
       actors.push({
         id: l.customerId,
         segmentId: l.segmentId,
-        at,
-        cls: `exit${facingLeft ? ' flip' : ''}${selected === l.customerId ? ' sel' : ''}`,
+        ...facing(spot),
+        cls: `exit${selected === l.customerId ? ' sel' : ''}`,
         title: `${l.name}：${l.reason === 'abandon' ? '等太久走了' : '沒買'}`,
         onClick: () => setSelected(l.customerId),
       })
@@ -386,7 +412,7 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
         <div className="hud-status">
           <div className="hud-date">
             <b>{month} 月 {date.day} 日</b>
-            <span>星期{weekdayName(date.weekday)}　{WEATHER_MARK[weather]} {WEATHER_NAMES[weather]}</span>
+            <span>星期{weekdayName(date.weekday)}　<Art path={`weather/${weather}`} className="hud-weather" /> {WEATHER_NAMES[weather]}</span>
           </div>
           <div className="hud-clock">
             <b>{phase === 'open' && s ? formatClock(Math.min(s.now, s.endSec)) : phase === 'closed' ? '22:00' : '10:00'}</b>
@@ -398,7 +424,7 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
           </div>
           <div className="hud-money">
             <b><Art path="ui/coin" className="hud-coin" />${Math.round(cash).toLocaleString('en-US')}</b>
-            <span>口碑 {reputation}　知名度 {fame}　清潔 {Math.round(cleanliness)}　LV{level}</span>
+            <span>口碑 {Math.round(reputation)}　知名度 {Math.round(fame)}　清潔 {Math.round(cleanliness)}　LV{level}</span>
           </div>
         </div>
       </header>
@@ -411,7 +437,7 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
               <div key={`occ${i}`} className="map-front" style={{ zIndex: o.base, backgroundImage: `url(${artUrl(`backgrounds/${districtId}`)})`, clipPath: `polygon(${o.shape.map(([x, y]) => `${(x / MAP_W) * 100}% ${(y / MAP_H) * 100}%`).join(', ')})` }} />
             ))}
             {STAFF_SPOTS.map((spot, i) => (
-              <div key={i} className="map-staff" style={{ ...pct(spot), ...PERSON_STYLE }} title={`${POST_LABEL[i].label}：${crewNames[POST_LABEL[i].post].join('、') || '缺人'}`}>
+              <div key={i} className="map-staff" style={{ ...pct(spot), ...personStyle() }} title={`${POST_LABEL[i].label}：${crewNames[POST_LABEL[i].post].join('、') || '缺人'}`}>
                 <Art path={staffPath} fallback={<span className="person-block" />} />
               </div>
             ))}
@@ -460,7 +486,7 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
                   <b>{o.overall}</b>
                 </button>
               ))}
-              {s.orders.length === 0 && <div className="today-tip">點走在人行道上的路人，招攬他們來排隊！</div>}
+              {s.orders.length === 0 && <div className="today-tip">連點慢慢走的行人招攬，多點幾下他才會給答案！走得快的在趕路。</div>}
             </div>
           </>
         )}
@@ -513,7 +539,7 @@ export default function StreetPage({ shopName, toolbar, children, onGo, district
             {event && (
               <div className={`st-event ${event.kind}`}>
                 <b>
-                  {event.icon} {event.status === 'ongoing' ? '事件進行中' : '徵兆'}：{event.name}
+                  <Art path={`events/${event.id}`} className="st-event-img" fallback={event.icon} /> {event.status === 'ongoing' ? '事件進行中' : '徵兆'}：{event.name}
                 </b>
                 <div>{event.text}</div>
                 {event.guards.length > 0 && (

@@ -12,6 +12,7 @@ import {
   PATIENCE_JITTER,
   PATIENCE_PER_REP,
   RECRUIT_BASE,
+  RECRUIT_CLICKS,
   RECRUIT_FAME_HALF,
   RECRUIT_FAME_MAX,
   RECRUIT_MAX,
@@ -133,6 +134,8 @@ export interface Customer {
 export interface Passerby {
   customer: Customer
   expiresAt: number
+  /** 招攬中：已點幾下、要點幾下才給答案、答案（畫面上不能透露） */
+  pitch?: { clicks: number; need: number; ok: boolean }
 }
 
 /** 正走向店裡、還沒開始排隊的客人；走到後才起算耐心。 */
@@ -425,6 +428,13 @@ export function startDay(base: DayConfig, rng: Rng): DayState {
     serviceSec: config.serviceSec ?? DEFAULT_SERVICE_SEC,
     hourWeightSum: weightSum,
   }
+  // 開店時街上已經有人在走，一開門就能招攬
+  const strolling = poisson(passerRate(state.config, district, OPEN_HOUR) * PASSERBY_LINGER_SEC, rng)
+  for (let i = 0; i < strolling; i++) {
+    const customer = { ...makeCustomer(state, pickSegment(district, OPEN_HOUR, rng, state.config.segmentBoost), 'walk', rng), arrivedAt: -Math.floor(rng() * PASSERBY_LINGER_SEC) }
+    state.passersby.push({ customer, expiresAt: customer.arrivedAt + PASSERBY_LINGER_SEC })
+    state.stats.passersby++
+  }
   if (district.hasRegulars) {
     const weather = WEATHER_DEST[config.weather]
     for (const r of state.regulars) {
@@ -448,20 +458,37 @@ function scheduleTime(d: District, weightSum: number, rng: Rng): number {
 
 // ---------- 招攬 ----------
 
-/** 玩家點擊招攬一位路人；每位路人只能試一次。回傳是否成功（找不到該路人回傳 undefined）。 */
-export function recruit(s: DayState, customerId: number, rng: Rng): boolean | undefined {
+export type PitchResult = 'thinking' | 'yes' | 'no'
+
+/** 玩家點一下路人：要連點幾下他才會給答案，中途看不出結果。找不到該路人回傳 undefined。 */
+export function pitch(s: DayState, customerId: number, rng: Rng): PitchResult | undefined {
   const idx = s.passersby.findIndex((p) => p.customer.id === customerId)
   if (idx < 0) return undefined
-  const [{ customer }] = s.passersby.splice(idx, 1)
+  const p = s.passersby[idx]
+  if (!p.pitch) {
+    const [lo, hi] = RECRUIT_CLICKS
+    const ok = rng() < recruitChance(s.config.fame, s.config.reputation, s.config.charm, s.config.recruitBonus)
+    p.pitch = { clicks: 0, need: lo + Math.floor(rng() * (hi - lo + 1)), ok }
+  }
+  p.pitch.clicks++
+  if (p.pitch.clicks < p.pitch.need) return 'thinking'
+  const { customer, pitch: { ok } } = p
+  s.passersby.splice(idx, 1)
   s.stats.recruitTried++
-  const ok = rng() < recruitChance(s.config.fame, s.config.reputation, s.config.charm, s.config.recruitBonus)
   if (ok) {
     s.stats.recruitSucceeded++
     s.stats.joinedRecruit++
     comeIn(s, { ...customer, source: 'recruit' })
     bringFriends(s, customer, 'recruit', rng)
   }
-  return ok
+  return ok ? 'yes' : 'no'
+}
+
+/** 一路點到他給答案為止（模擬與測試用）；每位路人只有一次機會。回傳是否成功。 */
+export function recruit(s: DayState, customerId: number, rng: Rng): boolean | undefined {
+  let r = pitch(s, customerId, rng)
+  while (r === 'thinking') r = pitch(s, customerId, rng)
+  return r === undefined ? undefined : r === 'yes'
 }
 
 // ---------- 時間前進 ----------

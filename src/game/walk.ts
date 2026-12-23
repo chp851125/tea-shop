@@ -22,8 +22,8 @@ export function findRoute(from: NodeId, to: NodeId): NodeId[] {
   return walk(from, null) ?? [from]
 }
 
-/** 每個人錯開一點，不會全部疊在同一條線上。 */
-const lane = (id: number): Point => [((id * 5) % 7) - 3, ((id * 3) % 5) * 2 - 4]
+/** 每個人走自己的一條線，分散在整個人行道的寬度上。 */
+const lane = (id: number): Point => [((id * 5) % 7) * 2 - 6, ((id * 4) % 9) * 4 - 16]
 const shift = (p: Point, o: Point): Point => [p[0] + o[0], p[1] + o[1]]
 const places = (nodes: readonly NodeId[], id: number) => nodes.map((n) => shift(WALK_NODES[n], lane(id)))
 
@@ -31,6 +31,8 @@ export interface Spot {
   at: Point
   /** 正在往左走 */
   left: boolean
+  /** 正在往畫面上方走（看得到背影） */
+  up: boolean
 }
 
 /** 沿路線走到 progress（0–1）的位置與方向。 */
@@ -39,7 +41,7 @@ export function along(path: readonly Point[], progress: number): Spot {
   const at = pointAt(path, d)
   const ahead = pointAt(path, d + 2)
   const behind = pointAt(path, d - 2)
-  return { at, left: ahead[0] < behind[0] }
+  return { at, left: ahead[0] < behind[0], up: ahead[1] < behind[1] }
 }
 
 const strollNodes = (id: number) => {

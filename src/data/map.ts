@@ -5,45 +5,50 @@ export const MAP_H = 756
 
 export type Point = readonly [number, number]
 
-/** 地圖上的人的高度：對齊背景的店門（約 65 px）與機車 */
-export const PERSON_H = 56
+/** 地圖上的人的高度：比店門矮一截，街道才顯得寬、站得下人潮 */
+export const PERSON_H = 42
+/** 個別客群的身高倍率（沒列出為 1） */
+export const PERSON_SCALE: Readonly<Record<string, number>> = { kid: 0.78 }
 
 // ---------- 店面 ----------
 
-/** 店面正面的底線：從左端 at 開始，沿空地開口的方向往右下斜 */
-export const SHOP_FRONT = { at: [285, 302] as Point, slope: 0.456 } as const
+/** 店面靠街角那一側的底角，五個等級都對齊這裡 */
+export const SHOP_CORNER: Point = [432, 374]
+/** 店面的前後順序：站在店前的人都要蓋在它上面 */
+export const SHOP_Z = 300
 
 export interface ShopShape {
-  /** 正面在地圖上的寬、高（店面圖會壓成這個大小再斜切） */
+  /** 斜角店面圖的寬高（圖上的像素）與放到地圖上的倍率 */
   w: number
   h: number
-  /** 側牆往右上延伸的寬度（0 = 攤車，不畫側牆）；牆頂在正面高度的幾成 */
-  depth: number
-  wall: number
-  wallColor: string
-  roofColor: string
-  /** 招牌留白處在店面圖上的位置（0–1）：中心 x、y 與寬、高 */
-  sign: readonly [number, number, number, number]
+  scale: number
+  /** 底角在圖上的位置 */
+  corner: Point
+  /** 垂直斜切：補足圖與背景街道的角度差 */
+  shear: number
+  /** 店名：中心 x、y、寬、高（圖上的像素）與斜率 */
+  sign: readonly [number, number, number, number, number]
+  /** 圖上沒有空白招牌，要另外襯一塊底板 */
+  plate?: boolean
 }
 
-/** 五個等級的店面大小：櫃檯、店門都跟人的身高搭配，等級越高越大 */
 export const SHOP_SHAPES: readonly ShopShape[] = [
-  { w: 112, h: 118, depth: 0, wall: 0, wallColor: '', roofColor: '', sign: [0.594, 0.075, 0.44, 0.115] },
-  { w: 116, h: 132, depth: 46, wall: 0.72, wallColor: '#8d6844', roofColor: '#c9a06c', sign: [0.5, 0.115, 0.78, 0.14] },
-  { w: 150, h: 156, depth: 62, wall: 0.7, wallColor: '#d9bd92', roofColor: '#b8694a', sign: [0.505, 0.14, 0.5, 0.15] },
-  { w: 160, h: 166, depth: 72, wall: 0.95, wallColor: '#a87c55', roofColor: '#6d6964', sign: [0.5, 0.155, 0.53, 0.13] },
-  { w: 172, h: 222, depth: 84, wall: 0.86, wallColor: '#d8c6a6', roofColor: '#b3a48c', sign: [0.5, 0.485, 0.5, 0.09] },
+  { w: 208, h: 165, scale: 0.8, corner: [184, 163], shear: 0.24, sign: [124, 12, 112, 20, 0], plate: true },
+  { w: 192, h: 211, scale: 0.8, corner: [129, 209], shear: 0.2, sign: [68, 46, 112, 20, 0.08], plate: true },
+  { w: 261, h: 247, scale: 0.82, corner: [166, 243], shear: 0.2, sign: [76, 116, 112, 21, 0.21], plate: true },
+  { w: 276, h: 268, scale: 0.84, corner: [182, 266], shear: 0.2, sign: [98, 88, 104, 30, 0.2] },
+  { w: 280, h: 341, scale: 0.86, corner: [186, 339], shear: 0.2, sign: [92, 189, 100, 24, 0.2] },
 ]
 
 /** 店員站位（腳底）：店面右前方 */
-export const STAFF_SPOTS: readonly Point[] = [[420, 376], [446, 388], [472, 400]]
+export const STAFF_SPOTS: readonly Point[] = [[446, 392], [466, 402], [486, 412]]
 
 // ---------- 排隊 ----------
 
 /** 排隊路線：第一點是櫃檯，沿店面前方來回折，整條都在空地裡 */
-export const QUEUE_PATH: readonly Point[] = [[352, 356], [256, 312], [228, 326], [360, 386], [332, 400], [226, 352]]
+export const QUEUE_PATH: readonly Point[] = [[362, 362], [256, 312], [228, 326], [360, 386], [332, 400], [226, 352]]
 /** 隊伍中前後兩人的間距 */
-export const QUEUE_GAP = 22
+export const QUEUE_GAP = 19
 
 // ---------- 走路路線 ----------
 
